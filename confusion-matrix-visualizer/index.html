@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MetricLab: Confusion Matrix, Precision, Recall & F1 Visualizer | Hobby Projects</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="theme-minimal-red">
+  <div class="app-container">
+    
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="12" y1="3" x2="12" y2="21"></line>
+          </svg>
+        </div>
+        <div>
+          <div class="title-row">
+            <h1>MetricLab: Confusion Matrix Visualizer</h1>
+            <span class="badge badge-red">Interactive Lab</span>
+          </div>
+          <p class="subtitle">Architectural explorer for TP, FP, FN, TN, Precision, Recall, and F1-Score</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <button id="copySummaryBtn" class="btn btn-secondary btn-sm" title="Copy metrics summary to clipboard">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <span>Copy Summary</span>
+        </button>
+        <button id="resetAppBtn" class="btn btn-secondary btn-sm" title="Reset to balanced default values">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path>
+            <path d="M21 3v5h-5"></path>
+            <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path>
+            <path d="M8 16H3v5"></path>
+          </svg>
+          <span>Reset</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="nav-tabs" aria-label="Main Navigation">
+      <button class="nav-tab active" data-tab="tab-matrix">
+        <span class="tab-icon">▦</span>
+        <span>Interactive Matrix & Metrics</span>
+      </button>
+      <button class="nav-tab" data-tab="tab-threshold">
+        <span class="tab-icon">⚲</span>
+        <span>Decision Threshold Simulator</span>
+      </button>
+      <button class="nav-tab" data-tab="tab-sets">
+        <span class="tab-icon">◎</span>
+        <span>Interactive Circle Diagram</span>
+      </button>
+      <button class="nav-tab" data-tab="tab-theory">
+        <span class="tab-icon">🕮</span>
+        <span>Mathematical Theory & Guide</span>
+      </button>
+    </nav>
+
+    <!-- Preset Scenarios Selector -->
+    <section class="preset-section">
+      <div class="preset-label">
+        <strong>Presets:</strong>
+      </div>
+      <div class="preset-chips" id="presetChipsContainer">
+        <!-- Rendered dynamically by app.js -->
+      </div>
+    </section>
+
+    <!-- Main Content Area -->
+    <main class="app-main">
+
+      <!-- ================= TAB 1: INTERACTIVE MATRIX & METRICS ================= -->
+      <section id="tab-matrix" class="tab-pane active">
+
+        <!-- Top Overview / Primary Metrics Row -->
+        <div class="metrics-grid">
+          
+          <!-- Precision Card -->
+          <div class="metric-card" id="cardPrecision" data-metric="precision" tabindex="0">
+            <div class="metric-card-header">
+              <span class="metric-name">Precision (PPV)</span>
+              <span class="metric-badge">TP / (TP + FP)</span>
+            </div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="valPrecision">80.0%</span>
+              <span class="metric-subval" id="decPrecision">0.8000</span>
+            </div>
+            <div class="metric-formula-box" id="formulaPrecision">
+              80 / (80 + 20) = 80 / 100
+            </div>
+            <p class="metric-desc">
+              Of all predicted positives, what fraction is truly positive? 
+              <em>Sensitive to False Positives (Type I).</em>
+            </p>
+            <div class="metric-highlight-hint">Click card to highlight components</div>
+          </div>
+
+          <!-- Recall Card -->
+          <div class="metric-card" id="cardRecall" data-metric="recall" tabindex="0">
+            <div class="metric-card-header">
+              <span class="metric-name">Recall (Sensitivity / TPR)</span>
+              <span class="metric-badge">TP / (TP + FN)</span>
+            </div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="valRecall">84.2%</span>
+              <span class="metric-subval" id="decRecall">0.8421</span>
+            </div>
+            <div class="metric-formula-box" id="formulaRecall">
+              80 / (80 + 15) = 80 / 95
+            </div>
+            <p class="metric-desc">
+              Of all actual positives, what fraction was successfully captured? 
+              <em>Sensitive to False Negatives (Type II).</em>
+            </p>
+            <div class="metric-highlight-hint">Click card to highlight components</div>
+          </div>
+
+          <!-- F1-Score Card -->
+          <div class="metric-card highlighted-primary" id="cardF1" data-metric="f1" tabindex="0">
+            <div class="metric-card-header">
+              <span class="metric-name">F1-Score</span>
+              <span class="metric-badge">Harmonic Mean</span>
+            </div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="valF1">82.1%</span>
+              <span class="metric-subval" id="decF1">0.8205</span>
+            </div>
+            <div class="metric-formula-box" id="formulaF1">
+              2 * (0.800 * 0.842) / (0.800 + 0.842)
+            </div>
+            <p class="metric-desc">
+              Harmonic mean of Precision and Recall. Heavily penalizes extreme trade-off imbalances.
+            </p>
+            <div class="metric-highlight-hint">Click card to highlight components</div>
+          </div>
+
+          <!-- Accuracy Card -->
+          <div class="metric-card" id="cardAccuracy" data-metric="accuracy" tabindex="0">
+            <div class="metric-card-header">
+              <span class="metric-name">Accuracy</span>
+              <span class="metric-badge">(TP + TN) / Total</span>
+            </div>
+            <div class="metric-value-row">
+              <span class="metric-value" id="valAccuracy">82.5%</span>
+              <span class="metric-subval" id="decAccuracy">0.8250</span>
+            </div>
+            <div class="metric-formula-box" id="formulaAccuracy">
+              (80 + 85) / 200 = 165 / 200
+            </div>
+            <p class="metric-desc" id="accuracyNote">
+              Overall correct proportion. <em>Beware: High accuracy can be deceptive on imbalanced datasets!</em>
+            </p>
+            <div class="metric-highlight-hint">Click card to highlight components</div>
+          </div>
+        </div>
+
+        <!-- Middle Row: Interactive Confusion Matrix + Precision-Recall Plot -->
+        <div class="matrix-visualizer-split">
+          
+          <!-- Column 1: Interactive 2x2 Confusion Matrix -->
+          <div class="panel matrix-panel">
+            <div class="panel-header">
+              <div>
+                <h2>Interactive Confusion Matrix</h2>
+                <span class="panel-caption">Adjust inputs via steppers, numbers, or sliders</span>
+              </div>
+              <div class="matrix-totals-badge">
+                Total Samples: <strong id="valTotalPopulation">200</strong>
+              </div>
+            </div>
+
+            <!-- The 2x2 Matrix Structure -->
+            <div class="confusion-matrix-wrapper">
+              <table class="confusion-matrix-table" id="matrixTable">
+                <thead>
+                  <tr>
+                    <th class="matrix-corner-th" rowspan="2" colspan="2">
+                      <div class="diagonal-label">
+                        <span class="diag-pred">Predicted ➔</span>
+                        <span class="diag-actual">Actual 🠓</span>
+                      </div>
+                    </th>
+                    <th class="matrix-col-header" scope="col">
+                      <span class="col-title">Predicted Positive</span>
+                      <span class="col-sub">Outcome = 1</span>
+                    </th>
+                    <th class="matrix-col-header" scope="col">
+                      <span class="col-title">Predicted Negative</span>
+                      <span class="col-sub">Outcome = 0</span>
+                    </th>
+                    <th class="matrix-margin-header" scope="col">
+                      <span class="col-title">Actual Total</span>
+                      <span class="col-sub">Marginal</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  
+                  <!-- Row 1: Actual Positive (P) -->
+                  <tr>
+                    <th class="matrix-row-header" rowspan="1" scope="row">
+                      <span class="row-title">Actual Positive</span>
+                      <span class="row-sub">Condition = 1</span>
+                    </th>
+                    <td class="matrix-row-subcol">Positives</td>
+
+                    <!-- CELL 1: True Positive (TP) -->
+                    <td class="matrix-cell cell-tp" id="cellTP">
+                      <div class="cell-header">
+                        <span class="cell-code">TP</span>
+                        <span class="cell-name">True Positive</span>
+                      </div>
+                      <div class="cell-controls">
+                        <button class="step-btn" data-target="tp" data-delta="-5" title="-5">-5</button>
+                        <button class="step-btn" data-target="tp" data-delta="-1" title="-1">-1</button>
+                        <input type="number" id="inputTP" class="cell-input" min="0" max="2000" value="80" aria-label="True Positives">
+                        <button class="step-btn" data-target="tp" data-delta="1" title="+1">+1</button>
+                        <button class="step-btn" data-target="tp" data-delta="5" title="+5">+5</button>
+                      </div>
+                      <input type="range" id="sliderTP" class="cell-slider" min="0" max="300" value="80" aria-label="True Positives Slider">
+                      <div class="cell-stats">
+                        <span class="stat-pct" id="pctTP">40.0% of total</span>
+                        <span class="stat-conditional" id="condTP">Recall: 84.2%</span>
+                      </div>
+                    </td>
+
+                    <!-- CELL 2: False Negative (FN) -->
+                    <td class="matrix-cell cell-fn" id="cellFN">
+                      <div class="cell-header">
+                        <span class="cell-code">FN</span>
+                        <span class="cell-name">False Negative (Type II Error)</span>
+                      </div>
+                      <div class="cell-controls">
+                        <button class="step-btn" data-target="fn" data-delta="-5" title="-5">-5</button>
+                        <button class="step-btn" data-target="fn" data-delta="-1" title="-1">-1</button>
+                        <input type="number" id="inputFN" class="cell-input" min="0" max="2000" value="15" aria-label="False Negatives">
+                        <button class="step-btn" data-target="fn" data-delta="1" title="+1">+1</button>
+                        <button class="step-btn" data-target="fn" data-delta="5" title="+5">+5</button>
+                      </div>
+                      <input type="range" id="sliderFN" class="cell-slider" min="0" max="300" value="15" aria-label="False Negatives Slider">
+                      <div class="cell-stats">
+                        <span class="stat-pct" id="pctFN">7.5% of total</span>
+                        <span class="stat-conditional" id="condFN">Miss Rate: 15.8%</span>
+                      </div>
+                    </td>
+
+                    <!-- Marginal Row Sum: Actual Positives -->
+                    <td class="matrix-margin-cell" id="cellActualPositives">
+                      <div class="margin-title">P (Actual Positives)</div>
+                      <div class="margin-val" id="valActualPositives">95</div>
+                      <div class="margin-sub" id="pctActualPositives">47.5% Prevalence</div>
+                    </td>
+                  </tr>
+
+                  <!-- Row 2: Actual Negative (N) -->
+                  <tr>
+                    <th class="matrix-row-header" rowspan="1" scope="row">
+                      <span class="row-title">Actual Negative</span>
+                      <span class="row-sub">Condition = 0</span>
+                    </th>
+                    <td class="matrix-row-subcol">Negatives</td>
+
+                    <!-- CELL 3: False Positive (FP) -->
+                    <td class="matrix-cell cell-fp" id="cellFP">
+                      <div class="cell-header">
+                        <span class="cell-code">FP</span>
+                        <span class="cell-name">False Positive (Type I Error)</span>
+                      </div>
+                      <div class="cell-controls">
+                        <button class="step-btn" data-target="fp" data-delta="-5" title="-5">-5</button>
+                        <button class="step-btn" data-target="fp" data-delta="-1" title="-1">-1</button>
+                        <input type="number" id="inputFP" class="cell-input" min="0" max="2000" value="20" aria-label="False Positives">
+                        <button class="step-btn" data-target="fp" data-delta="1" title="+1">+1</button>
+                        <button class="step-btn" data-target="fp" data-delta="5" title="+5">+5</button>
+                      </div>
+                      <input type="range" id="sliderFP" class="cell-slider" min="0" max="300" value="20" aria-label="False Positives Slider">
+                      <div class="cell-stats">
+                        <span class="stat-pct" id="pctFP">10.0% of total</span>
+                        <span class="stat-conditional" id="condFP">Fall-out: 19.0%</span>
+                      </div>
+                    </td>
+
+                    <!-- CELL 4: True Negative (TN) -->
+                    <td class="matrix-cell cell-tn" id="cellTN">
+                      <div class="cell-header">
+                        <span class="cell-code">TN</span>
+                        <span class="cell-name">True Negative</span>
+                      </div>
+                      <div class="cell-controls">
+                        <button class="step-btn" data-target="tn" data-delta="-5" title="-5">-5</button>
+                        <button class="step-btn" data-target="tn" data-delta="-1" title="-1">-1</button>
+                        <input type="number" id="inputTN" class="cell-input" min="0" max="2000" value="85" aria-label="True Negatives">
+                        <button class="step-btn" data-target="tn" data-delta="1" title="+1">+1</button>
+                        <button class="step-btn" data-target="tn" data-delta="5" title="+5">+5</button>
+                      </div>
+                      <input type="range" id="sliderTN" class="cell-slider" min="0" max="300" value="85" aria-label="True Negatives Slider">
+                      <div class="cell-stats">
+                        <span class="stat-pct" id="pctTN">42.5% of total</span>
+                        <span class="stat-conditional" id="condTN">Specificity: 81.0%</span>
+                      </div>
+                    </td>
+
+                    <!-- Marginal Row Sum: Actual Negatives -->
+                    <td class="matrix-margin-cell" id="cellActualNegatives">
+                      <div class="margin-title">N (Actual Negatives)</div>
+                      <div class="margin-val" id="valActualNegatives">105</div>
+                      <div class="margin-sub" id="pctActualNegatives">52.5% Prevalence</div>
+                    </td>
+                  </tr>
+
+                  <!-- Row 3: Predicted Marginal Totals -->
+                  <tr class="matrix-summary-row">
+                    <th class="matrix-corner-th" colspan="2" scope="row">Predicted Total</th>
+                    
+                    <td class="matrix-margin-cell" id="cellPredictedPositives">
+                      <div class="margin-title">PP (Predicted Positives)</div>
+                      <div class="margin-val" id="valPredictedPositives">100</div>
+                      <div class="margin-sub">TP + FP (Precision Denominator)</div>
+                    </td>
+
+                    <td class="matrix-margin-cell" id="cellPredictedNegatives">
+                      <div class="margin-title">PN (Predicted Negatives)</div>
+                      <div class="margin-val" id="valPredictedNegatives">100</div>
+                      <div class="margin-sub">FN + TN</div>
+                    </td>
+
+                    <td class="matrix-total-cell" id="cellGrandTotal">
+                      <div class="total-title">Total N</div>
+                      <div class="total-val" id="valGrandTotal">200</div>
+                      <div class="total-sub">100% of Population</div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Matrix Quick Actions -->
+            <div class="matrix-actions-bar">
+              <span class="actions-hint">Quick Adjustments:</span>
+              <button class="btn btn-secondary btn-xs" id="btnScaleUp" title="Scale all values x2">Scale x2</button>
+              <button class="btn btn-secondary btn-xs" id="btnScaleDown" title="Scale all values /2">Scale /2</button>
+              <button class="btn btn-secondary btn-xs" id="btnSwapClasses" title="Swap Positive and Negative labels">Invert Classes</button>
+              <button class="btn btn-secondary btn-xs" id="btnZeroFP" title="Set FP to 0 (Perfect Precision)">Zero FP</button>
+              <button class="btn btn-secondary btn-xs" id="btnZeroFN" title="Set FN to 0 (Perfect Recall)">Zero FN</button>
+            </div>
+          </div>
+
+          <!-- Column 2: Precision-Recall Trade-off Space (2D Chart with Iso-F1 curves) -->
+          <div class="panel graph-panel">
+            <div class="panel-header">
+              <div>
+                <h2>Precision vs Recall Operational Space</h2>
+                <span class="panel-caption">Red dot shows current model point; dashed lines are Iso-F1 contours</span>
+              </div>
+              <div class="graph-status-badge">
+                <span id="graphCoordStatus">R: 0.842 | P: 0.800 | F1: 0.821</span>
+              </div>
+            </div>
+
+            <!-- SVG Graph Container -->
+            <div class="svg-graph-container" id="svgContainer">
+              <svg id="prGraphSvg" viewBox="0 0 460 380" class="pr-graph-svg" role="img" aria-label="Precision versus Recall plot with Iso-F1 contours">
+                <!-- Defs for markers and patterns -->
+                <defs>
+                  <pattern id="gridPattern" width="40" height="40" patternUnits="userSpaceOnUse">
+                    <line x1="0" y1="0" x2="40" y2="0" stroke="#f0f0f0" stroke-width="1"></line>
+                    <line x1="0" y1="0" x2="0" y2="40" stroke="#f0f0f0" stroke-width="1"></line>
+                  </pattern>
+                </defs>
+
+                <!-- Background Grid -->
+                <rect x="50" y="20" width="380" height="300" fill="url(#gridPattern)" stroke="#dc2626" stroke-width="2"></rect>
+
+                <!-- Iso-F1 Curves Group (Rendered by app.js) -->
+                <g id="isoCurvesGroup"></g>
+
+                <!-- Target Point Group -->
+                <g id="operationalPointGroup">
+                  <!-- Crosshairs -->
+                  <line id="crosshairX" x1="50" y1="20" x2="50" y2="320" stroke="#dc2626" stroke-width="1" stroke-dasharray="3,3"></line>
+                  <line id="crosshairY" x1="50" y1="320" x2="430" y2="320" stroke="#dc2626" stroke-width="1" stroke-dasharray="3,3"></line>
+                  
+                  <!-- Point Marker -->
+                  <circle id="operationalPoint" cx="50" cy="320" r="7" fill="#000000" stroke="#dc2626" stroke-width="3" cursor="crosshair"></circle>
+                  <text id="pointLabel" x="65" y="315" font-family="'Fira Code', monospace" font-size="11" font-weight="600" fill="#000000">P: 0.80, R: 0.84</text>
+                </g>
+
+                <!-- Axes and Tick Labels -->
+                <g id="axesGroup">
+                  <!-- Y Axis (Precision) -->
+                  <line x1="50" y1="20" x2="50" y2="320" stroke="#dc2626" stroke-width="2"></line>
+                  <!-- X Axis (Recall) -->
+                  <line x1="50" y1="320" x2="430" y2="320" stroke="#dc2626" stroke-width="2"></line>
+
+                  <!-- Y-Axis Labels -->
+                  <text x="40" y="324" text-anchor="end" font-size="10" font-family="'Fira Code', monospace" fill="#000">0.0</text>
+                  <text x="40" y="264" text-anchor="end" font-size="10" font-family="'Fira Code', monospace" fill="#000">0.2</text>
+                  <text x="40" y="204" text-anchor="end" font-size="10" font-family="'Fira Code', monospace" fill="#000">0.4</text>
+                  <text x="40" y="144" text-anchor="end" font-size="10" font-family="'Fira Code', monospace" fill="#000">0.6</text>
+                  <text x="40" y="84" text-anchor="end" font-size="10" font-family="'Fira Code', monospace" fill="#000">0.8</text>
+                  <text x="40" y="24" text-anchor="end" font-size="10" font-family="'Fira Code', monospace" fill="#000">1.0</text>
+
+                  <!-- X-Axis Labels -->
+                  <text x="50" y="340" text-anchor="middle" font-size="10" font-family="'Fira Code', monospace" fill="#000">0.0</text>
+                  <text x="126" y="340" text-anchor="middle" font-size="10" font-family="'Fira Code', monospace" fill="#000">0.2</text>
+                  <text x="202" y="340" text-anchor="middle" font-size="10" font-family="'Fira Code', monospace" fill="#000">0.4</text>
+                  <text x="278" y="340" text-anchor="middle" font-size="10" font-family="'Fira Code', monospace" fill="#000">0.6</text>
+                  <text x="354" y="340" text-anchor="middle" font-size="10" font-family="'Fira Code', monospace" fill="#000">0.8</text>
+                  <text x="430" y="340" text-anchor="middle" font-size="10" font-family="'Fira Code', monospace" fill="#000">1.0</text>
+
+                  <!-- Axis Titles -->
+                  <text x="240" y="365" text-anchor="middle" font-weight="700" font-size="12" fill="#000000">
+                    Recall ➔ (Capturing Positives)
+                  </text>
+                  <text x="-170" y="16" transform="rotate(-90)" text-anchor="middle" font-weight="700" font-size="12" fill="#000000">
+                    Precision ➔ (Reliability of Positives)
+                  </text>
+                </g>
+              </svg>
+            </div>
+
+            <!-- Interactive instructions & live equation -->
+            <div class="graph-legend">
+              <span class="legend-item"><span class="legend-dot dot-point"></span> Current Point</span>
+              <span class="legend-item"><span class="legend-line line-iso"></span> Iso-F1 Contour (Constant F1)</span>
+              <span class="legend-tip">Tip: Click or drag anywhere on the chart to set Precision and Recall</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Row: Proportional Population Bar & Extended Metrics -->
+        <div class="panel mt-4">
+          <div class="panel-header">
+            <div>
+              <h2>Proportional Distribution Breakdown</h2>
+              <span class="panel-caption">Visual division of total population into TP, FP, FN, and TN</span>
+            </div>
+          </div>
+
+          <!-- Proportional 100% Stacked Bar -->
+          <div class="proportional-bar-container">
+            <div class="proportional-bar" id="proportionalBar">
+              <div class="bar-segment seg-tp" id="barSegTP" title="TP: 80 (40.0%)" style="width: 40.0%;">
+                <span class="seg-text">TP: 80 (40.0%)</span>
+              </div>
+              <div class="bar-segment seg-fp" id="barSegFP" title="FP: 20 (10.0%)" style="width: 10.0%;">
+                <span class="seg-text">FP: 20 (10.0%)</span>
+              </div>
+              <div class="bar-segment seg-fn" id="barSegFN" title="FN: 15 (7.5%)" style="width: 7.5%;">
+                <span class="seg-text">FN: 15 (7.5%)</span>
+              </div>
+              <div class="bar-segment seg-tn" id="barSegTN" title="TN: 85 (42.5%)" style="width: 42.5%;">
+                <span class="seg-text">TN: 85 (42.5%)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Extended Metrics Table -->
+          <div class="extended-metrics-table-wrapper mt-3">
+            <table class="table-compact">
+              <thead>
+                <tr>
+                  <th>Metric Name</th>
+                  <th>Formula</th>
+                  <th>Value</th>
+                  <th>Interpretation</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Specificity (TNR)</strong></td>
+                  <td><code>TN / (TN + FP)</code></td>
+                  <td id="extSpecificity">81.0% (0.8095)</td>
+                  <td>Ability to correctly dismiss true negatives.</td>
+                </tr>
+                <tr>
+                  <td><strong>False Positive Rate (FPR / Fall-out)</strong></td>
+                  <td><code>FP / (FP + TN) = 1 - Specificity</code></td>
+                  <td id="extFPR">19.0% (0.1905)</td>
+                  <td>Probability of a false alarm for negative instances.</td>
+                </tr>
+                <tr>
+                  <td><strong>False Negative Rate (FNR / Miss Rate)</strong></td>
+                  <td><code>FN / (FN + TP) = 1 - Recall</code></td>
+                  <td id="extFNR">15.8% (0.1579)</td>
+                  <td>Probability of failing to detect a positive instance.</td>
+                </tr>
+                <tr>
+                  <td><strong>Matthews Correlation Coefficient (MCC)</strong></td>
+                  <td><code>(TP*TN - FP*FN) / √((TP+FP)(TP+FN)(TN+FP)(TN+FN))</code></td>
+                  <td id="extMCC">0.6515</td>
+                  <td>Balanced correlation between -1.0 (total disagreement) and +1.0 (perfect prediction).</td>
+                </tr>
+                <tr>
+                  <td><strong>Balanced Accuracy</strong></td>
+                  <td><code>(Recall + Specificity) / 2</code></td>
+                  <td id="extBalancedAcc">82.6% (0.8258)</td>
+                  <td>Mean accuracy unskewed by positive/negative sample imbalance.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ================= TAB 2: THRESHOLD & POPULATION SIMULATOR ================= -->
+      <section id="tab-threshold" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Classification Decision Threshold Simulator</h2>
+              <span class="panel-caption">
+                Drag the threshold line (τ) to observe how decision boundary movement forces Precision and Recall in opposite directions!
+              </span>
+            </div>
+            <div class="threshold-display-badge">
+              Threshold τ = <strong id="valThresholdDisplay">0.50</strong>
+            </div>
+          </div>
+
+          <!-- Threshold Slider Control -->
+          <div class="threshold-control-card">
+            <div class="threshold-slider-row">
+              <label for="thresholdSlider" class="threshold-label">
+                <strong>Decision Threshold (τ):</strong>
+                <span class="text-muted">Samples with Model Score ≥ τ are predicted Positive</span>
+              </label>
+              <div class="slider-with-readout">
+                <input type="range" id="thresholdSlider" min="0.00" max="1.00" step="0.01" value="0.50" class="threshold-range-slider">
+                <span class="threshold-readout-box" id="thresholdNumeric">0.50</span>
+              </div>
+            </div>
+
+            <!-- Quick Threshold Presets -->
+            <div class="threshold-presets-row mt-2">
+              <span class="preset-label-sm">Quick Positions:</span>
+              <button class="btn btn-secondary btn-xs threshold-preset-btn" data-threshold="0.15">
+                Low Threshold (0.15) ➔ Max Recall
+              </button>
+              <button class="btn btn-secondary btn-xs threshold-preset-btn" data-threshold="0.50">
+                Balanced (0.50)
+              </button>
+              <button class="btn btn-secondary btn-xs threshold-preset-btn" data-threshold="0.85">
+                High Threshold (0.85) ➔ Max Precision
+              </button>
+            </div>
+          </div>
+
+          <!-- Population Strip Chart (SVG) -->
+          <div class="population-chart-wrapper mt-3">
+            <div class="chart-header-row">
+              <span class="chart-title">Sample Population Score Distribution (Ground Truth Positives vs Negatives)</span>
+              <div class="chart-legend-row">
+                <span class="sim-legend-item"><span class="legend-swatch swatch-pos"></span> Ground Truth Positives (100)</span>
+                <span class="sim-legend-item"><span class="legend-swatch swatch-neg"></span> Ground Truth Negatives (100)</span>
+                <span class="sim-legend-item"><span class="legend-swatch swatch-thresh"></span> Threshold (τ)</span>
+              </div>
+            </div>
+
+            <div class="svg-population-container">
+              <svg id="populationSvg" viewBox="0 0 760 220" class="population-svg" role="img" aria-label="Population distribution across decision threshold"></svg>
+            </div>
+          </div>
+
+          <!-- Real-Time Threshold Consequence Matrix -->
+          <div class="threshold-results-grid mt-3">
+            
+            <div class="sim-metric-card">
+              <div class="sim-metric-title">Resulting Counts</div>
+              <div class="sim-counts-row">
+                <div class="sim-count-chip chip-tp">TP: <strong id="simValTP">82</strong></div>
+                <div class="sim-count-chip chip-fp">FP: <strong id="simValFP">18</strong></div>
+                <div class="sim-count-chip chip-fn">FN: <strong id="simValFN">18</strong></div>
+                <div class="sim-count-chip chip-tn">TN: <strong id="simValTN">82</strong></div>
+              </div>
+            </div>
+
+            <div class="sim-metric-card">
+              <div class="sim-metric-title">Precision</div>
+              <div class="sim-metric-val" id="simValPrecision">82.0%</div>
+              <div class="sim-metric-sub" id="simSubPrecision">82 / (82 + 18)</div>
+            </div>
+
+            <div class="sim-metric-card">
+              <div class="sim-metric-title">Recall</div>
+              <div class="sim-metric-val" id="simValRecall">82.0%</div>
+              <div class="sim-metric-sub" id="simSubRecall">82 / (82 + 18)</div>
+            </div>
+
+            <div class="sim-metric-card highlighted-primary">
+              <div class="sim-metric-title">F1-Score</div>
+              <div class="sim-metric-val" id="simValF1">82.0%</div>
+              <div class="sim-metric-sub" id="simSubF1">Harmonic Balance</div>
+            </div>
+          </div>
+
+          <!-- Educational Takeaway Banner -->
+          <div class="takeaway-banner mt-3" id="thresholdTakeawayBanner">
+            <strong>Key Mechanism:</strong> Moving the threshold to the right (higher τ) demands higher model confidence before declaring a positive. This eliminates False Positives (boosting <strong>Precision</strong>), but inadvertently misses borderline positives, creating False Negatives (lowering <strong>Recall</strong>).
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TAB 3: INTERACTIVE CIRCLE DIAGRAM (VENN / EULER) ================= -->
+      <section id="tab-sets" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Interactive Circle Diagram: Precision & Recall Dynamics</h2>
+              <span class="panel-caption">
+                Drag the red Predicted Circle or adjust the radius and distance sliders to physically explore how changing predictions trades off Precision vs. Recall!
+              </span>
+            </div>
+            <div class="circle-status-badges">
+              <span class="badge badge-red" id="circlePrecisionBadge">Precision: 80.0%</span>
+              <span class="badge badge-red" id="circleRecallBadge">Recall: 80.0%</span>
+            </div>
+          </div>
+
+          <!-- Circle Presets Bar -->
+          <div class="circle-presets-row">
+            <span class="preset-label-sm">Circle Presets:</span>
+            <div class="preset-chips" id="circlePresetChipsContainer">
+              <button class="chip-btn circle-preset-btn active" data-preset="circle-balanced">
+                <strong>Balanced:</strong> Equal Size & High Overlap
+              </button>
+              <button class="chip-btn circle-preset-btn" data-preset="circle-high-precision">
+                <strong>Conservative:</strong> Small Circle Inside (High Precision / Low Recall)
+              </button>
+              <button class="chip-btn circle-preset-btn" data-preset="circle-high-recall">
+                <strong>Aggressive:</strong> Huge Circle Engulfing (High Recall / Low Precision)
+              </button>
+              <button class="chip-btn circle-preset-btn" data-preset="circle-disjoint">
+                <strong>Disjoint:</strong> Zero Overlap (Misaligned)
+              </button>
+            </div>
+          </div>
+
+          <!-- Interactive Circle Canvas Area -->
+          <div class="circle-diagram-layout mt-3">
+            
+            <!-- Left Side: Interactive SVG Circle Canvas -->
+            <div class="circle-svg-wrapper">
+              <div class="canvas-top-bar">
+                <span class="canvas-hint">🖐️ <strong>Drag</strong> the red circle directly, or use controls on the right</span>
+                <button class="btn btn-secondary btn-xs" id="btnResetCirclePosition" title="Center the predicted circle">Center Circle</button>
+              </div>
+
+              <svg id="circleVennSvg" viewBox="0 0 680 380" class="circle-venn-svg" role="img" aria-label="Interactive circle diagram demonstrating precision and recall trade-offs">
+                <defs>
+                  <!-- Clip path representing Circle 1 (Actual Positives) -->
+                  <clipPath id="clipActualCircle">
+                    <circle id="actualCircleClipElem" cx="260" cy="190" r="80"></circle>
+                  </clipPath>
+
+                  <!-- Architectural subtle grid -->
+                  <pattern id="circleGridPattern" width="30" height="30" patternUnits="userSpaceOnUse">
+                    <line x1="0" y1="0" x2="30" y2="0" stroke="#f6f6f6" stroke-width="1"></line>
+                    <line x1="0" y1="0" x2="0" y2="30" stroke="#f6f6f6" stroke-width="1"></line>
+                  </pattern>
+                </defs>
+
+                <!-- Bounding Box: Total Universe N -->
+                <rect x="15" y="15" width="650" height="350" fill="url(#circleGridPattern)" stroke="#dc2626" stroke-width="2" rx="4"></rect>
+                
+                <text x="30" y="40" font-family="'Fira Code', monospace" font-size="12" font-weight="700" fill="#000000">
+                  Population Universe (N = 200)
+                </text>
+                <text x="645" y="40" text-anchor="end" font-family="'Fira Code', monospace" font-size="12" fill="#444444">
+                  TN (Background) = <tspan id="circleValTN" font-weight="700" fill="#000000">80</tspan>
+                </text>
+
+                <!-- Circle A: Ground Truth Actual Positives (Black outline, dashed red accent) -->
+                <circle id="svgCircleActual" cx="260" cy="190" r="80" fill="#ffffff" stroke="#000000" stroke-width="2.5"></circle>
+                <circle id="svgCircleActualRing" cx="260" cy="190" r="80" fill="none" stroke="#dc2626" stroke-width="1" stroke-dasharray="4,4"></circle>
+
+                <!-- Overlap Lens: Circle B clipped by Circle A -->
+                <circle id="svgIntersectionLens" cx="320" cy="190" r="80" clip-path="url(#clipActualCircle)" fill="#fee2e2" stroke="#dc2626" stroke-width="2.5"></circle>
+
+                <!-- Circle B: Model Predicted Positives (Crisp red outline, draggable) -->
+                <circle id="svgCirclePredicted" cx="320" cy="190" r="80" fill="none" stroke="#dc2626" stroke-width="3" cursor="grab"></circle>
+                
+                <!-- Center Handle for Circle B -->
+                <g id="svgDragHandle" cursor="grab">
+                  <circle id="svgCenterPredicted" cx="320" cy="190" r="7" fill="#dc2626" stroke="#ffffff" stroke-width="2"></circle>
+                  <circle cx="320" cy="190" r="16" fill="transparent"></circle>
+                </g>
+
+                <!-- Dynamic Label Elements inside SVG -->
+                <!-- Actual Positives Header -->
+                <text id="labelCircleActualHeader" x="200" y="75" text-anchor="middle" font-family="'Inter', sans-serif" font-size="12" font-weight="800" fill="#000000">
+                  Actual Positives (TP + FN)
+                </text>
+
+                <!-- Predicted Positives Header -->
+                <text id="labelCirclePredictedHeader" x="380" y="75" text-anchor="middle" font-family="'Inter', sans-serif" font-size="12" font-weight="800" fill="#dc2626">
+                  Predicted Positives (TP + FP)
+                </text>
+
+                <!-- FN Region Label (Left Crescent) -->
+                <g id="labelGroupFN">
+                  <text id="textCircleFN" x="210" y="185" text-anchor="middle" font-family="'Fira Code', monospace" font-size="13" font-weight="700" fill="#000000">
+                    FN: <tspan id="circleValFN">20</tspan>
+                  </text>
+                  <text id="subTextCircleFN" x="210" y="202" text-anchor="middle" font-size="10" fill="#555555">Missed Target</text>
+                </g>
+
+                <!-- TP Region Label (Intersection Lens) -->
+                <g id="labelGroupTP">
+                  <text id="textCircleTP" x="290" y="185" text-anchor="middle" font-family="'Fira Code', monospace" font-size="14" font-weight="800" fill="#dc2626">
+                    TP: <tspan id="circleValTP">80</tspan>
+                  </text>
+                  <text id="subTextCircleTP" x="290" y="202" text-anchor="middle" font-size="10" font-weight="700" fill="#991b1b">Overlap</text>
+                </g>
+
+                <!-- FP Region Label (Right Crescent) -->
+                <g id="labelGroupFP">
+                  <text id="textCircleFP" x="370" y="185" text-anchor="middle" font-family="'Fira Code', monospace" font-size="13" font-weight="700" fill="#000000">
+                    FP: <tspan id="circleValFP">20</tspan>
+                  </text>
+                  <text id="subTextCircleFP" x="370" y="202" text-anchor="middle" font-size="10" fill="#555555">Spillover (False Alarm)</text>
+                </g>
+              </svg>
+            </div>
+
+            <!-- Right Side: Sliders & Controls -->
+            <div class="circle-controls-panel">
+              <div class="control-box">
+                <label for="sliderPredictedRadius" class="control-label">
+                  <strong>Predicted Circle Size (r₂): <span id="valPredictedRadiusText">80px</span></strong>
+                  <span class="control-caption">Governs prediction aggressiveness / coverage threshold</span>
+                </label>
+                <div class="slider-with-readout">
+                  <input type="range" id="sliderPredictedRadius" min="30" max="140" value="80" class="circle-slider">
+                </div>
+                <div class="slider-hints">
+                  <span class="hint-left">⮘ Smaller: Fewer FP (High Precision)</span>
+                  <span class="hint-right">Larger: Catches all (High Recall) ⮚</span>
+                </div>
+              </div>
+
+              <div class="control-box mt-3">
+                <label for="sliderCircleDistance" class="control-label">
+                  <strong>Offset / Separation Distance (d): <span id="valCircleDistanceText">60px</span></strong>
+                  <span class="control-caption">Governs classifier alignment / accuracy</span>
+                </label>
+                <div class="slider-with-readout">
+                  <input type="range" id="sliderCircleDistance" min="0" max="220" value="60" class="circle-slider">
+                </div>
+                <div class="slider-hints">
+                  <span class="hint-left">⮘ 0px: Perfect Alignment</span>
+                  <span class="hint-right">220px: Total Disconnection ⮚</span>
+                </div>
+              </div>
+
+              <div class="control-box mt-3">
+                <label for="sliderActualRadius" class="control-label">
+                  <strong>Actual Ground Truth Size (r₁): <span id="valActualRadiusText">80px</span></strong>
+                  <span class="control-caption">Governs positive class prevalence in reality</span>
+                </label>
+                <div class="slider-with-readout">
+                  <input type="range" id="sliderActualRadius" min="40" max="120" value="80" class="circle-slider">
+                </div>
+              </div>
+
+              <!-- Button to apply to Tab 1 -->
+              <div class="sync-action-box mt-3">
+                <button class="btn btn-primary btn-sm" id="btnSyncCircleToMatrix" style="width:100%">
+                  Sync Circle Counts to Main Playground ➔
+                </button>
+                <span class="sync-hint">Loads these circle counts into Tab 1 for full matrix analysis</span>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Real-Time Metrics & Physics Meters -->
+          <div class="circle-metrics-grid mt-3">
+            
+            <!-- Precision Meter Card -->
+            <div class="circle-metric-card" id="meterCardPrecision">
+              <div class="cm-header">
+                <span class="cm-name">Precision (PPV)</span>
+                <span class="cm-ratio" id="meterPrecisionRatio">Overlap / Predicted Circle</span>
+              </div>
+              <div class="cm-value-row">
+                <span class="cm-value" id="meterPrecisionVal">80.0%</span>
+                <span class="cm-math" id="meterPrecisionMath">80 / (80 + 20)</span>
+              </div>
+              <div class="meter-bar-track">
+                <div class="meter-bar-fill fill-precision" id="meterPrecisionBar" style="width: 80%;"></div>
+              </div>
+              <p class="cm-desc">
+                <strong>Target Density:</strong> Fraction of the red predicted circle that successfully hits inside the black target circle. <em>Spilling outside dilutes precision.</em>
+              </p>
+            </div>
+
+            <!-- Recall Meter Card -->
+            <div class="circle-metric-card" id="meterCardRecall">
+              <div class="cm-header">
+                <span class="cm-name">Recall (TPR / Sensitivity)</span>
+                <span class="cm-ratio" id="meterRecallRatio">Overlap / Actual Circle</span>
+              </div>
+              <div class="cm-value-row">
+                <span class="cm-value" id="meterRecallVal">80.0%</span>
+                <span class="cm-math" id="meterRecallMath">80 / (80 + 20)</span>
+              </div>
+              <div class="meter-bar-track">
+                <div class="meter-bar-fill fill-recall" id="meterRecallBar" style="width: 80%;"></div>
+              </div>
+              <p class="cm-desc">
+                <strong>Target Coverage:</strong> Fraction of the black target circle that is covered by the red circle. <em>Leaving any part uncovered causes False Negatives.</em>
+              </p>
+            </div>
+
+            <!-- F1-Score Meter Card -->
+            <div class="circle-metric-card highlighted-primary" id="meterCardF1">
+              <div class="cm-header">
+                <span class="cm-name">F1-Score</span>
+                <span class="cm-ratio">Harmonic Overlap Balance</span>
+              </div>
+              <div class="cm-value-row">
+                <span class="cm-value" id="meterF1Val">80.0%</span>
+                <span class="cm-math" id="meterF1Math">2 * (P * R) / (P + R)</span>
+              </div>
+              <div class="meter-bar-track">
+                <div class="meter-bar-fill fill-f1" id="meterF1Bar" style="width: 80%;"></div>
+              </div>
+              <p class="cm-desc">
+                <strong>Geometric Balance:</strong> Peaks only when both circles are aligned and similar in size. Collapses if either circle is severely misaligned or sized disproportionately.
+              </p>
+            </div>
+
+          </div>
+
+          <!-- Dynamic Physics Explanation Callout -->
+          <div class="takeaway-banner mt-3" id="circlePhysicsTakeaway">
+            <strong>Geometric Mechanics:</strong> Moving circles closer increases the shared overlap ($TP$), boosting both Precision and Recall. Expanding the red circle to swallow the black target circle drives <strong>Recall $\to 100\%$</strong>, but the spilled outer perimeter creates False Positives ($FP$), dragging <strong>Precision</strong> down!
+          </div>
+
+          <!-- Set Theory Comparison Cards -->
+          <div class="sets-explanation-cards mt-3">
+            <div class="sets-card">
+              <h3>Precision as Circular Area Ratio</h3>
+              <div class="sets-math">
+                Precision = Area(Actual ∩ Predicted) / Area(Predicted) = Overlap / π·r₂²
+              </div>
+              <p>
+                Represents the <strong>purity</strong> of the predicted circle. A tight, conservative circle that fits cleanly inside the ground truth circle achieves near 100% precision because it produces virtually no spillover ($FP \approx 0$).
+              </p>
+            </div>
+
+            <div class="sets-card">
+              <h3>Recall as Circular Area Ratio</h3>
+              <div class="sets-math">
+                Recall = Area(Actual ∩ Predicted) / Area(Actual) = Overlap / π·r₁²
+              </div>
+              <p>
+                Represents the <strong>completeness</strong> of detection. To guarantee 100% recall, the model must expand its prediction circle until every point in the actual circle is covered, which inevitably spills outside into the negative population.
+              </p>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ================= TAB 4: MATHEMATICAL THEORY & GUIDE ================= -->
+      <section id="tab-theory" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Mathematical Theory & Classification Metrics Guide</h2>
+              <span class="panel-caption">Essential concepts, error types, derivations, and engineering trade-offs</span>
+            </div>
+          </div>
+
+          <div class="theory-article">
+            
+            <!-- Section 1: The Four Fundamental Quadrants -->
+            <section class="theory-section">
+              <h3>1. The Four Fundamental Quadrants</h3>
+              <p>
+                In binary classification, every decision made by a model falls into one of four mutually exclusive outcomes:
+              </p>
+              <div class="theory-quadrants-grid">
+                <div class="theory-quadrant-box">
+                  <h4>True Positive (TP) — "Hit"</h4>
+                  <p>The ground truth was <strong>Positive (1)</strong>, and the model correctly predicted <strong>Positive (1)</strong>.</p>
+                  <span class="theory-example">Example: A patient who has a disease tests positive.</span>
+                </div>
+                <div class="theory-quadrant-box">
+                  <h4>False Positive (FP) — "Type I Error / False Alarm"</h4>
+                  <p>The ground truth was <strong>Negative (0)</strong>, but the model incorrectly predicted <strong>Positive (1)</strong>.</p>
+                  <span class="theory-example">Example: An innocent email is sent to the spam quarantine folder.</span>
+                </div>
+                <div class="theory-quadrant-box">
+                  <h4>False Negative (FN) — "Type II Error / Miss"</h4>
+                  <p>The ground truth was <strong>Positive (1)</strong>, but the model erroneously predicted <strong>Negative (0)</strong>.</p>
+                  <span class="theory-example">Example: A fraudulent credit card charge goes undetected and is approved.</span>
+                </div>
+                <div class="theory-quadrant-box">
+                  <h4>True Negative (TN) — "Correct Rejection"</h4>
+                  <p>The ground truth was <strong>Negative (0)</strong>, and the model correctly predicted <strong>Negative (0)</strong>.</p>
+                  <span class="theory-example">Example: Normal network traffic is allowed through the firewall without alarm.</span>
+                </div>
+              </div>
+            </section>
+
+            <!-- Section 2: Why Precision and Recall Pull in Opposite Directions -->
+            <section class="theory-section mt-4">
+              <h3>2. The Inherent Trade-off: Precision vs. Recall</h3>
+              <p>
+                A classification model assigns each instance a continuous confidence score $s \in [0, 1]$. To make a binary decision, we choose a decision threshold $\tau$:
+              </p>
+              <div class="formula-callout">
+                $$\hat{y} = \begin{cases} 1 & \text{if } s \ge \tau \\ 0 & \text{if } s < \tau \end{cases}$$
+              </div>
+              <p>
+                Notice what happens when you adjust the threshold $\tau$:
+              </p>
+              <ul>
+                <li>
+                  <strong>Increasing $\tau$ (e.g. from 0.50 to 0.85):</strong> The model becomes extremely selective. It only flags an item if it is virtually certain. False alarms ($FP$) plummet, causing <strong>Precision</strong> to surge toward 100%. However, many true items with moderate confidence are rejected ($FN$ rises), causing <strong>Recall</strong> to collapse.
+                </li>
+                <li>
+                  <strong>Decreasing $\tau$ (e.g. from 0.50 to 0.15):</strong> The model becomes permissive and aggressive. Almost all true positives are detected ($FN$ drops to zero, <strong>Recall</strong> approaches 100%). But this wide net catches numerous non-targets ($FP$ explodes), destroying <strong>Precision</strong>.
+                </li>
+              </ul>
+            </section>
+
+            <!-- Section 3: Why F1 Uses the Harmonic Mean -->
+            <section class="theory-section mt-4">
+              <h3>3. Why Does F1 Use the Harmonic Mean?</h3>
+              <p>
+                Why don't we just take the simple arithmetic average $\frac{P + R}{2}$?
+              </p>
+              <p>
+                Consider a trivial dummy classifier that always predicts <strong>Positive</strong> for every sample.
+                On a dataset with 10 actual positives and 990 negatives:
+              </p>
+              <ul>
+                <li>Recall is $100\%$ ($10/10 = 1.0$), because we didn't miss a single positive.</li>
+                <li>Precision is only $1.0\%$ ($10/1000 = 0.01$).</li>
+              </ul>
+              <div class="formula-callout">
+                <p><strong>Arithmetic Mean:</strong> $\frac{1.0 + 0.01}{2} = 0.505$ (50.5% — A misleadingly respectable grade for a useless model!)</p>
+                <p><strong>Harmonic Mean (F1-Score):</strong> $2 \times \frac{1.0 \times 0.01}{1.0 + 0.01} = \frac{0.02}{1.01} \approx 0.0198$ (1.98% — Accurately reveals total failure!)</p>
+              </div>
+              <p>
+                The harmonic mean is defined as the reciprocal of the arithmetic mean of reciprocals:
+              </p>
+              <div class="formula-callout">
+                $$F_1 = \frac{2}{\frac{1}{P} + \frac{1}{R}} = \frac{2 P R}{P + R} = \frac{2 \times TP}{2 \times TP + FP + FN}$$
+              </div>
+              <p>
+                The harmonic mean is dominated by the smaller of the two terms. If either Precision or Recall approaches zero, F1 drops precipitously to zero. A model can only achieve a high F1-Score if <strong>both</strong> Precision and Recall are strong!
+              </p>
+            </section>
+
+            <!-- Section 4: Real-World Engineering Decision Matrix -->
+            <section class="theory-section mt-4">
+              <h3>4. Engineering Decisions: When to Optimize What?</h3>
+              <div class="table-container mt-2">
+                <table class="table-compact">
+                  <thead>
+                    <tr>
+                      <th>Scenario</th>
+                      <th>Primary Objective</th>
+                      <th>Reasoning</th>
+                      <th>Target Metric</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>Cancer / Disease Screening</strong></td>
+                      <td>Minimize False Negatives ($FN \to 0$)</td>
+                      <td>A false alarm can be dismissed with a follow-up test; an undetected tumor is fatal.</td>
+                      <td><strong>High Recall</strong></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Spam Filter</strong></td>
+                      <td>Minimize False Positives ($FP \to 0$)</td>
+                      <td>A spam email leaking into the inbox is a minor annoyance; an important job offer sent to trash is catastrophic.</td>
+                      <td><strong>High Precision</strong></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Search Engine Results</strong></td>
+                      <td>High Top-K Precision</td>
+                      <td>Users only inspect the first page of 10 links; all 10 must be relevant ($FP \approx 0$).</td>
+                      <td><strong>High Precision@K</strong></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Nuclear Plant Alarm / Safety</strong></td>
+                      <td>Zero Missed Emergencies</td>
+                      <td>Evacuating on a false alarm costs money; missing a meltdown destroys the facility.</td>
+                      <td><strong>Near 100% Recall</strong></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Balanced Benchmark</strong></td>
+                      <td>Equal Treatment of Both Errors</td>
+                      <td>General-purpose model comparison where cost of FP and FN are roughly equivalent.</td>
+                      <td><strong>F1-Score / MCC</strong></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <!-- Section 5: The Accuracy Paradox on Imbalanced Data -->
+            <section class="theory-section mt-4">
+              <h3>5. The Accuracy Paradox</h3>
+              <p>
+                In datasets where negative samples outnumber positive samples by 100:1 (such as fraud detection, rare disease diagnostics, or ad click-through rates),
+                <strong>Accuracy is a dangerous metric</strong>.
+              </p>
+              <p>
+                A classifier that simply outputs <code>Negative</code> for 100% of inputs will boast a <strong>99.0% Accuracy</strong>, despite having <strong>0% Recall, 0% Precision, and 0% F1</strong>, providing zero operational value.
+                This is why data science teams rely on Precision, Recall, PR-AUC, and F1-Score when evaluating real-world models.
+              </p>
+            </section>
+
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <div class="footer-content">
+        <p><strong>MetricLab: Confusion Matrix & Classification Metrics Visualizer</strong></p>
+        <p class="footer-sub">
+          Self-contained educational module built with pure HTML5, CSS3, and JavaScript (ES6+). Zero external pip or npm dependencies.
+        </p>
+        <p class="footer-attribution">
+          Hobby Projects Repository • Architectural Design System • MIT License
+        </p>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- Load Domain Engine first, then UI Controller -->
+  <script src="metrics-engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
