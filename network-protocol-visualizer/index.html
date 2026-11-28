@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>NetLab: Network Architecture & Protocol Visualizer | Hobby Projects</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body class="theme-dark">
   <div class="app-container">
@@ -96,7 +93,24 @@
             <!-- Dynamic Hops rendered by app.js -->
           </div>
 
-          <div style="margin-top: 16px;">
+          <div class="hop-controls-grid" style="margin-top: 14px;">
+            <div class="control-group">
+              <label for="conn-mode-select">Connection Mode</label>
+              <select id="conn-mode-select" class="control-select">
+                <option value="cold">Cold (New TCP + TLS)</option>
+                <option value="keep-alive">Keep-Alive (Reused)</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label for="packet-loss-select">Packet Loss</label>
+              <select id="packet-loss-select" class="control-select">
+                <option value="0">0% (Healthy)</option>
+                <option value="15">15% (Lossy)</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-top: 12px;">
             <button id="btnTransmitPacket" class="btn btn-primary" style="width: 100%;">
               ⚡ Transmit Packet &amp; Trace Hops
             </button>
@@ -127,6 +141,14 @@
               <td class="kv-val" id="tele-nat">Carrier CGNAT &bull; Reverse SSH Pipe</td>
             </tr>
           </table>
+
+          <div class="card-title" style="margin-top: 18px;">
+            <span>📊 Request Timing Waterfall</span>
+            <span id="waterfall-summary" class="badge badge-subtle">Cold &bull; 0% Loss</span>
+          </div>
+          <div class="waterfall-container" id="waterfall-container">
+            <!-- Rendered by app.js -->
+          </div>
 
           <div class="card-title" style="margin-top: 18px;">
             <span>📜 Live Wire Transmission Log</span>

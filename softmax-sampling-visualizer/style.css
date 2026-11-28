@@ -34,6 +34,7 @@
   --color-active: #38bdf8;
   --color-pruned-topk: #f59e0b;
   --color-pruned-topp: #ec4899;
+  --color-pruned-minp: #a855f7;
 
   --code-bg: #0b111e;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -713,6 +714,12 @@ body {
   border: 1px dashed #ec4899;
 }
 
+.bar-pruned-minp {
+  background: linear-gradient(180deg, #a855f7, #7e22ce);
+  opacity: 0.55;
+  border: 1px dashed #a855f7;
+}
+
 .bar-token-label {
   position: absolute;
   bottom: -2rem;
@@ -752,6 +759,7 @@ body {
 .dot-active { background: var(--color-active); }
 .dot-pruned-topk { background: var(--color-pruned-topk); }
 .dot-pruned-topp { background: var(--color-pruned-topp); }
+.dot-pruned-minp { background: var(--color-pruned-minp); }
 
 /* Multi-stage comparison view */
 .stage-compare-grid {
@@ -900,6 +908,45 @@ body {
   background: rgba(236, 72, 153, 0.15);
   color: #ec4899;
   border: 1px solid rgba(236, 72, 153, 0.3);
+}
+
+.status-minp {
+  background: rgba(168, 85, 247, 0.15);
+  color: #c084fc;
+  border: 1px solid rgba(168, 85, 247, 0.35);
+}
+
+.trace-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.9rem;
+  margin-bottom: 0.75rem;
+}
+
+.trace-stat-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1rem;
+}
+
+.trace-overflow-alert {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  border-radius: var(--radius-md);
+  padding: 0.7rem 0.95rem;
+  font-size: 0.84rem;
+}
+
+.overflow-badge {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  font-weight: 600;
 }
 
 .btn-delete-token {

@@ -95,6 +95,68 @@ if (rSearchSecure.isUnionLeak || rSearchSecure.results.length !== 0) {
 }
 console.log(`  ✓ 4b: Secure Search neutralized UNION attack safely`);
 
+// Check 4c: parseWhereAst & astDiff
+console.log(`\n[Check 4c] Verifying parseWhereAst (Intended vs Executed AST Diff):`);
+const astComment = engine.parseWhereAst("admin' --", "wrong", "vulnerable");
+if (!astComment.isMutated || !astComment.passwordPruned || astComment.commentMarker !== '--') {
+  console.error("FAILED: parseWhereAst did not flag passwordPruned for comment truncation");
+  process.exit(1);
+}
+const loginWithAst = engine.executeLogin("admin' --", "wrong", "vulnerable");
+if (!loginWithAst.astDiff || !loginWithAst.astDiff.passwordPruned) {
+  console.error("FAILED: executeLogin did not attach astDiff");
+  process.exit(1);
+}
+console.log(`  ✓ Comment truncation AST diff detected (passwordPruned=true, marker=${astComment.commentMarker})`);
+
+const astTautology = engine.parseWhereAst("' OR '1'='1", "anything", "vulnerable");
+if (!astTautology.isMutated || !astTautology.hasInjectedOr || astTautology.injectedOrBranches.length === 0) {
+  console.error("FAILED: parseWhereAst did not detect injected OR branch");
+  process.exit(1);
+}
+console.log(`  ✓ Tautology AST diff detected (${astTautology.injectedOrBranches.length} injected OR branch)`);
+
+const astSecure = engine.parseWhereAst("' OR '1'='1", "anything", "secure");
+if (astSecure.isMutated || astSecure.passwordPruned || astSecure.hasInjectedOr) {
+  console.error("FAILED: parseWhereAst mutated in secure mode");
+  process.exit(1);
+}
+console.log(`  ✓ Secure mode AST remains intact (isMutated=false)`);
+
+// Check 4d: executeBlindCheck (Boolean-Blind & Time-Based, Vulnerable & Secure)
+console.log(`\n[Check 4d] Verifying executeBlindCheck (Boolean & Time-Based):`);
+const blindTrue = engine.executeBlindCheck("admin' AND SUBSTR(password, 1, 1) = 'A' --", "vulnerable");
+if (!blindTrue.matched || blindTrue.probeType !== 'boolean' || blindTrue.position !== 1) {
+  console.error("FAILED: Boolean-Blind TRUE probe failed");
+  process.exit(1);
+}
+const blindFalse = engine.executeBlindCheck("admin' AND SUBSTR(password, 1, 1) = 'Z' --", "vulnerable");
+if (blindFalse.matched || blindFalse.probeType !== 'boolean') {
+  console.error("FAILED: Boolean-Blind FALSE probe failed");
+  process.exit(1);
+}
+console.log(`  ✓ Boolean-Blind probes accurate (pos 1='A' -> TRUE, pos 1='Z' -> FALSE)`);
+
+const blindSleep = engine.executeBlindCheck("admin' AND SLEEP(1500) --", "vulnerable");
+if (!blindSleep.sleepTriggered || blindSleep.simulatedLatencyMs !== 1500) {
+  console.error("FAILED: Time-Based SLEEP(1500) probe failed");
+  process.exit(1);
+}
+const blindCondFalse = engine.executeBlindCheck("admin' AND IF(SUBSTR(password, 1, 1) = 'Z', SLEEP(1500), 0) --", "vulnerable");
+if (blindCondFalse.sleepTriggered || blindCondFalse.simulatedLatencyMs >= 1500) {
+  console.error("FAILED: Conditional Time-Based FALSE probe should not trigger sleep");
+  process.exit(1);
+}
+console.log(`  ✓ Time-Based probes accurate (SLEEP(1500) -> ${blindSleep.simulatedLatencyMs}ms, conditional FALSE -> ${blindCondFalse.simulatedLatencyMs}ms)`);
+
+const blindSecureBool = engine.executeBlindCheck("admin' AND SUBSTR(password, 1, 1) = 'A' --", "secure");
+const blindSecureSleep = engine.executeBlindCheck("admin' AND SLEEP(1500) --", "secure");
+if (!blindSecureBool.neutralized || blindSecureBool.matched || !blindSecureSleep.neutralized || blindSecureSleep.sleepTriggered || blindSecureSleep.simulatedLatencyMs >= 100) {
+  console.error("FAILED: Secure mode did not neutralize blind probes");
+  process.exit(1);
+}
+console.log(`  ✓ Secure mode neutralized both Boolean-Blind and Time-Based probes`);
+
 // Check 5: HTML, CSS, JS and server files exist and are non-empty
 console.log(`\n[Check 5] Verifying Project File Integrity:`);
 const requiredFiles = ['index.html', 'style.css', 'app.js', 'sql-engine.js', 'server.py', 'README.md', 'Dockerfile', 'nginx.conf'];

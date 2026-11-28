@@ -103,6 +103,31 @@ try {
   const sumTopP = topPRes.items.reduce((acc, curr) => acc + (curr.finalProb || 0), 0);
   assert(Math.abs(sumTopP - 1.0) < 1e-6, `Top-P surviving probabilities renormalize to 1.0 (got ${sumTopP})`);
 
+  // Test Min-P = 0.0 (no-op)
+  const minPNoop = Engine.applyMinP(sm.items, 0.0);
+  assert(minPNoop.survivingCount === sampleItems.length, 'Min-P=0.0 is a no-op and keeps all tokens');
+  assert(minPNoop.items.every(i => i.prunedBy === null || i.prunedBy === undefined), 'Min-P=0.0 does not mark any token as pruned');
+
+  // Test Min-P > 0
+  const minPRes = Engine.applyMinP(sm.items, 0.2);
+  assert(minPRes.survivingCount === 1, `Min-P=0.2 prunes tokens below 0.2 * maxProb (kept ${minPRes.survivingCount})`);
+  assert(minPRes.items[0].isMinP && minPRes.items[0].prunedBy === null, 'Top token survives Min-P');
+  assert(!minPRes.items[1].isMinP && minPRes.items[1].prunedBy === 'min_p', 'Tokens below threshold are marked prunedBy=min_p');
+  const sumMinP = minPRes.items.reduce((acc, curr) => acc + (curr.finalProb || 0), 0);
+  assert(Math.abs(sumMinP - 1.0) < 1e-6, `Min-P surviving probabilities renormalize to 1.0 (got ${sumMinP})`);
+
+  // Full Pipeline execution with minP > 0
+  const pipelineMinP = Engine.runSamplingPipeline(sampleItems, {
+    temperature: 1.0,
+    topK: 5,
+    topP: 1.0,
+    minP: 0.1
+  });
+  assert(pipelineMinP.params.minP === 0.1, 'Pipeline records minP parameter');
+  assert(pipelineMinP.finalTokens.some(t => t.prunedBy === 'min_p'), 'Pipeline with minP > 0 marks pruned tokens with min_p');
+  const sumPipelineMinP = pipelineMinP.finalTokens.reduce((acc, curr) => acc + (curr.finalProb || 0), 0);
+  assert(Math.abs(sumPipelineMinP - 1.0) < 1e-6, `Pipeline with minP > 0 renormalizes final probabilities to 1.0 (got ${sumPipelineMinP})`);
+
   // Full Pipeline execution
   const pipeline = Engine.runSamplingPipeline(sampleItems, {
     temperature: 0.8,

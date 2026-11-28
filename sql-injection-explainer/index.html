@@ -63,6 +63,10 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         2. UNION Exfiltration Lab
       </button>
+      <button class="nav-tab" data-tab="tab-blind">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        3. Blind SQLi Lab
+      </button>
       <button class="nav-tab" data-tab="tab-database">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
         3. Database Inspector (10 Users)
@@ -184,6 +188,25 @@
               <div id="sqlLivePreview" class="sql-live-display">
                 <!-- Dynamically populated syntax-highlighted SQL -->
               </div>
+            </div>
+
+            <!-- Compact Intended Query Tree vs. Executed AST Diff Panel -->
+            <div id="astDiffPanel" class="ast-diff-panel">
+              <div class="ast-diff-header">
+                <span class="ast-diff-title">🌳 Intended Query Tree vs. Executed AST</span>
+                <span id="astDiffBadge" class="badge badge-danger">AST Mutated</span>
+              </div>
+              <div class="ast-diff-grid">
+                <div class="ast-tree-col">
+                  <div class="ast-col-label">Intended Query Tree</div>
+                  <div id="astIntendedTree" class="ast-tree-body"></div>
+                </div>
+                <div class="ast-tree-col">
+                  <div class="ast-col-label">Executed AST</div>
+                  <div id="astExecutedTree" class="ast-tree-body"></div>
+                </div>
+              </div>
+              <div id="astDiffSummary" class="ast-diff-summary"></div>
             </div>
 
             <!-- Execution Result Alert -->
@@ -310,6 +333,127 @@
                   </tr>
                 </tbody>
               </table>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TAB 3 (BLIND): BLIND SQLI LAB -->
+      <!-- ========================================== -->
+      <section id="tab-blind" class="tab-pane">
+        <div class="lab-grid">
+
+          <!-- Left Column: Single-Probe Tester & Auto-Extractor -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>
+                <span class="panel-icon">🕶️</span>
+                Blind SQLi Lab (Boolean &amp; Time-Based)
+              </h2>
+              <span class="badge badge-warning">Side-Channel Oracle</span>
+            </div>
+
+            <p class="panel-desc">
+              When an app hides query rows and errors, attackers infer secrets 1 bit at a time using <strong>Boolean-Blind</strong> (<code>SUBSTR(password, pos, 1) = 'c'</code>) or <strong>Time-Based</strong> (<code>SLEEP(ms)</code>) probes.
+            </p>
+
+            <div class="form-group">
+              <label for="blindPayloadInput">Blind SQLi Probe Payload:</label>
+              <div class="input-wrap">
+                <input type="text" id="blindPayloadInput" value="admin' AND SUBSTR(password, 1, 1) = 'A' --" placeholder="e.g. admin' AND SUBSTR(password, 1, 1) = 'A' --" autocomplete="off">
+                <button type="button" class="btn-clear-field" onclick="document.getElementById('blindPayloadInput').value=''; window.App.updateBlindPreview();" title="Clear field">✕</button>
+              </div>
+            </div>
+
+            <div class="payload-presets-card">
+              <div class="presets-title">
+                <span>⚡ Quick Blind Probes:</span>
+                <small>Click to load</small>
+              </div>
+              <div class="payload-chips">
+                <button type="button" class="chip chip-attack blind-chip" data-payload="admin' AND SUBSTR(password, 1, 1) = 'A' --">
+                  Boolean TRUE (pos 1 = 'A')
+                </button>
+                <button type="button" class="chip chip-attack blind-chip" data-payload="admin' AND SUBSTR(password, 1, 1) = 'Z' --">
+                  Boolean FALSE (pos 1 = 'Z')
+                </button>
+                <button type="button" class="chip chip-attack blind-chip" data-payload="admin' AND SLEEP(1500) --">
+                  Time-Based SLEEP(1500)
+                </button>
+                <button type="button" class="chip chip-attack blind-chip" data-payload="admin' AND IF(SUBSTR(password, 1, 1) = 'A', SLEEP(1200), 0) --">
+                  Conditional SLEEP(1200)
+                </button>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" id="executeBlindProbeBtn" class="btn btn-primary btn-block">
+                Run Single Blind Probe
+              </button>
+            </div>
+
+            <div class="sql-code-container mt-4">
+              <div class="code-header">
+                <span class="code-title">Simulated Blind Probe Query:</span>
+              </div>
+              <div id="blindSqlPreview" class="sql-live-display"></div>
+            </div>
+
+            <!-- Auto-Extract Password Char-by-Char Animator -->
+            <div class="blind-extractor-box mt-4">
+              <div class="panel-header" style="margin-bottom: 0.6rem;">
+                <h3 style="font-size: 1rem; font-weight: 700;">⚡ Auto-Extract Password Char-by-Char</h3>
+                <span id="blindExtractStatus" class="badge badge-subtle">Idle</span>
+              </div>
+              <p class="small text-secondary" style="margin-bottom: 0.75rem;">
+                Automates sequential <code>SUBSTR(password, pos, 1) = 'c'</code> probes to reconstruct a user's password one character at a time.
+              </p>
+              <div class="blind-extractor-controls">
+                <select id="blindTargetUser" class="blind-select"></select>
+                <button type="button" id="startBlindExtractBtn" class="btn btn-primary btn-sm">Start Extraction</button>
+                <button type="button" id="stopBlindExtractBtn" class="btn btn-secondary btn-sm" disabled>Stop</button>
+              </div>
+              <div id="blindExtractedOutput" class="blind-extracted-output">
+                Select a target user and click <strong>Start Extraction</strong>.
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Oracle & Latency Monitor -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>
+                <span class="panel-icon">⏱️</span>
+                Blind Oracle &amp; Latency Monitor
+              </h2>
+              <span class="live-tag"><span class="live-dot"></span> ORACLE</span>
+            </div>
+
+            <div id="blindOracleCard" class="result-card">
+              <div class="result-placeholder">
+                <p>Click <strong>"Run Single Blind Probe"</strong> to observe the boolean oracle and simulated response latency.</p>
+              </div>
+            </div>
+
+            <div class="latency-meter-card">
+              <div class="latency-header">
+                <span>Simulated Response Latency</span>
+                <strong id="blindLatencyValue">0 ms</strong>
+              </div>
+              <div class="progress-bar-wrap">
+                <div id="blindLatencyBar" class="progress-bar-fill latency-bar" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div class="mt-4">
+              <div class="presets-title">
+                <span>📜 Probe History (Last 8)</span>
+              </div>
+              <div id="blindProbeLog" class="blind-probe-log">
+                <div class="text-muted small">No blind probes executed yet.</div>
+              </div>
             </div>
           </div>
 

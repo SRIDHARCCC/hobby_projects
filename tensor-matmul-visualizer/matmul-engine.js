@@ -458,6 +458,68 @@
   }
 
   /**
+   * Swap the last two dimensions of a shape array: [..., M, K] -> [..., K, M].
+   * @param {number[]} shape
+   * @returns {number[]}
+   */
+  function transposeShape(shape) {
+    if (!Array.isArray(shape)) return [];
+    const copy = shape.slice();
+    if (copy.length < 2) return copy;
+    const last = copy.length - 1;
+    const tmp = copy[last - 1];
+    copy[last - 1] = copy[last];
+    copy[last] = tmp;
+    return copy;
+  }
+
+  /**
+   * Transpose a 2D matrix: (R, C) -> (C, R).
+   * @param {number[][]} mat
+   * @returns {number[][]}
+   */
+  function transposeMatrix2D(mat) {
+    if (!Array.isArray(mat) || mat.length === 0 || !Array.isArray(mat[0])) return [];
+    const rows = mat.length;
+    const cols = mat[0].length;
+    const out = [];
+    for (let c = 0; c < cols; c++) {
+      const row = [];
+      for (let r = 0; r < rows; r++) {
+        row.push(mat[r][c]);
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
+  /**
+   * Derive explicit per-axis np.einsum notation from a valid matmul analysis.
+   * Assigns batch letters from 'a'..'z' (excluding 'i','j','k') and core letters 'i','k','j'.
+   * @param {Object} analysis
+   * @returns {string|null}
+   */
+  function generateEinsumSignature(analysis) {
+    if (!analysis || !analysis.isValid) return null;
+
+    const batchPool = 'abcdefghlmnopqrstuvwxyz';
+    const maxBatchRank = analysis.maxBatchRank || 0;
+    const padCountA = maxBatchRank - analysis.batchA.length;
+    const padCountB = maxBatchRank - analysis.batchB.length;
+
+    const batchLetters = [];
+    for (let idx = 0; idx < maxBatchRank; idx++) {
+      batchLetters.push(batchPool[idx % batchPool.length]);
+    }
+
+    const subA = batchLetters.slice(padCountA).join('') + 'ik';
+    const subB = batchLetters.slice(padCountB).join('') + 'kj';
+    const subOut = batchLetters.join('') + 'ij';
+
+    return `np.einsum('${subA},${subB}->${subOut}', A, B)`;
+  }
+
+  /**
    * Generates clean Python / NumPy snippets and simple Python nested loop for learning.
    */
   function generateCodeSnippets(analysis) {
@@ -506,9 +568,10 @@ print("Result shape:", C.shape)
 `;
 
     let einsumCode = '# Einstein Summation (np.einsum)\n';
-    if (analysis.isValid) {
-      einsumCode += `C = np.einsum('...ik,...kj->...ij', A, B)\n` +
-        `# Contracts dimension 'k' and keeps batch dimensions '...'`;
+    const einsumSig = generateEinsumSignature(analysis);
+    if (einsumSig) {
+      einsumCode += `C = ${einsumSig}\n` +
+        `# Contracts dimension 'k' and keeps explicit batch axes`;
     } else {
       einsumCode += `# Shapes cannot be multiplied.\n`;
     }
@@ -524,6 +587,9 @@ print("Result shape:", C.shape)
   return {
     parseShape,
     formatShape,
+    transposeShape,
+    transposeMatrix2D,
+    generateEinsumSignature,
     analyzeMatmul,
     createFriendlyMatrix,
     compute2DMatmul,

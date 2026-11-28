@@ -24,6 +24,7 @@
     temperature: 1.0,
     topK: 8,
     topP: 1.0,
+    minP: 0.0,
     activeView: 'final-probs', // 'final-probs' | 'pipeline-compare' | 'cdf-curve'
     
     // Sampler & Monte Carlo state
@@ -162,6 +163,11 @@
     topPRegimeBadge: document.getElementById('topPRegimeBadge'),
     topPMicroButtons: document.querySelectorAll('[data-set-topp]'),
 
+    minPSlider: document.getElementById('minPSlider'),
+    minPValDisplay: document.getElementById('minPValDisplay'),
+    minPRegimeBadge: document.getElementById('minPRegimeBadge'),
+    minPMicroButtons: document.querySelectorAll('[data-set-minp]'),
+
     // Metrics
     metricEntropy: document.getElementById('metricEntropy'),
     metricEntropyFill: document.getElementById('metricEntropyFill'),
@@ -211,6 +217,14 @@
     btnStoryStep: document.getElementById('btnStoryStep'),
     btnStoryAutoPlay: document.getElementById('btnStoryAutoPlay'),
     btnStoryReset: document.getElementById('btnStoryReset'),
+
+    // Math Trace Tab
+    mathTraceScenarioBadge: document.getElementById('mathTraceScenarioBadge'),
+    traceMaxScaled: document.getElementById('traceMaxScaled'),
+    traceSumExp: document.getElementById('traceSumExp'),
+    traceEntropyShift: document.getElementById('traceEntropyShift'),
+    traceOverflowAlert: document.getElementById('traceOverflowAlert'),
+    mathTraceTableBody: document.getElementById('mathTraceTableBody'),
 
     // Quiz Tab
     quizQuestionsContainer: document.getElementById('quizQuestionsContainer'),
@@ -305,7 +319,8 @@
     return Engine.runSamplingPipeline(state.tokens, {
       temperature: state.temperature,
       topK: state.topK,
-      topP: state.topP
+      topP: state.topP,
+      minP: state.minP
     });
   }
 
@@ -317,6 +332,7 @@
     renderMainChart(pipeline);
     renderTokenTable(pipeline);
     renderRouletteTrack(pipeline);
+    renderLiveMathTrace(pipeline);
 
     if (state.mcResults) {
       runMonteCarlo();
@@ -377,6 +393,21 @@
       const val = parseFloat(btn.dataset.setTopp);
       btn.classList.toggle('active', Math.abs(val - state.topP) < 0.02);
     });
+
+    // Min-P
+    dom.minPValDisplay.textContent = state.minP.toFixed(2);
+    dom.minPSlider.value = state.minP;
+
+    let minPBadge = `Min-P=${state.minP.toFixed(2)}`;
+    if (state.minP <= 0) minPBadge = 'Off (Min-P=0.00)';
+    else if (state.minP >= 0.25) minPBadge = 'Strict Tail Cutoff';
+    else minPBadge = 'Dynamic Confidence Floor';
+    dom.minPRegimeBadge.textContent = minPBadge;
+
+    dom.minPMicroButtons.forEach(btn => {
+      const val = parseFloat(btn.dataset.setMinp);
+      btn.classList.toggle('active', Math.abs(val - state.minP) < 0.005);
+    });
   }
 
   /* ==========================================================================
@@ -403,7 +434,7 @@
       dom.metricPrunedCaption.textContent = 'Zero tokens truncated';
       dom.metricPrunedCaption.className = 'metric-caption text-muted';
     } else {
-      dom.metricPrunedCaption.textContent = 'Filtered by Top-K / Top-P';
+      dom.metricPrunedCaption.textContent = 'Filtered by Top-K / Top-P / Min-P';
       dom.metricPrunedCaption.className = 'metric-caption text-warning';
     }
   }
@@ -438,6 +469,9 @@
       } else if (t.prunedBy === 'top_p') {
         barClass = 'bar-pruned-topp';
         statusText = 'Cut by Top-P';
+      } else if (t.prunedBy === 'min_p') {
+        barClass = 'bar-pruned-minp';
+        statusText = 'Cut by Min-P';
       }
 
       html += `
@@ -555,6 +589,8 @@
         statusBadge = '<span class="status-badge status-topk">Cut: Top-K</span>';
       } else if (t.prunedBy === 'top_p') {
         statusBadge = '<span class="status-badge status-topp">Cut: Top-P</span>';
+      } else if (t.prunedBy === 'min_p') {
+        statusBadge = '<span class="status-badge status-minp">Cut: Min-P</span>';
       }
 
       const rawZ = t.rawLogit;
@@ -587,6 +623,52 @@
 
       dom.tokenTableBody.appendChild(tr);
     });
+  }
+
+  /* ==========================================================================
+     Tab 3: Live Numerical Calculation Trace
+     ========================================================================== */
+  function renderLiveMathTrace(pipeline) {
+    if (!dom.mathTraceTableBody) return;
+
+    const sm = pipeline.softmaxStage;
+    const metrics = pipeline.metrics;
+
+    dom.mathTraceScenarioBadge.textContent = `Scenario: ${state.activeScenarioId} | T = ${state.temperature.toFixed(2)}`;
+    dom.traceMaxScaled.textContent = sm.maxScaledLogit.toFixed(4);
+    dom.traceSumExp.textContent = sm.sumExponentials.toFixed(4);
+    dom.traceEntropyShift.textContent = `${metrics.rawEntropy.toFixed(3)} -> ${metrics.finalEntropy.toFixed(3)} bits`;
+
+    let hasOverflow = false;
+    dom.mathTraceTableBody.innerHTML = '';
+
+    sm.items.forEach(item => {
+      const naiveExp = Math.exp(item.scaledLogit);
+      const isOverflow = !isFinite(naiveExp);
+      if (isOverflow) hasOverflow = true;
+
+      const naiveDisplay = isOverflow
+        ? '<span class="overflow-badge">Infinity (Overflow!)</span>'
+        : (naiveExp > 1000 ? naiveExp.toExponential(2) : naiveExp.toFixed(4));
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="font-mono">${escapeHtml(item.token)}</td>
+        <td class="font-mono">${item.rawLogit.toFixed(2)}</td>
+        <td class="font-mono text-muted">${item.scaledLogit.toFixed(2)}</td>
+        <td class="font-mono">${naiveDisplay}</td>
+        <td class="font-mono text-accent">${item.exponential.toFixed(6)}</td>
+        <td class="font-mono text-bold">${(item.probability * 100).toFixed(2)}%</td>
+      `;
+      dom.mathTraceTableBody.appendChild(tr);
+    });
+
+    if (hasOverflow) {
+      dom.traceOverflowAlert.style.display = 'block';
+      dom.traceOverflowAlert.innerHTML = `<strong>Overflow Detected in Naive Softmax!</strong> Because <span class="font-mono">z/T &gt; 709.78</span>, <span class="font-mono">Math.exp(z/T)</span> overflows to <span class="font-mono">Infinity</span> (causing <span class="font-mono">Infinity / Infinity = NaN</span>). Subtracting <span class="font-mono">m = ${sm.maxScaledLogit.toFixed(2)}</span> keeps every shifted exponential in <span class="font-mono">(0, 1]</span>.`;
+    } else {
+      dom.traceOverflowAlert.style.display = 'none';
+    }
   }
 
   /* ==========================================================================
@@ -864,41 +946,40 @@
 
       dom.quizQuestionsContainer.appendChild(card);
     });
+  }
 
-    // Delegate option clicks
-    dom.quizQuestionsContainer.addEventListener('click', e => {
-      const btn = e.target.closest('.quiz-option-btn');
-      if (!btn) return;
+  function handleQuizOptionClick(e) {
+    const btn = e.target.closest('.quiz-option-btn');
+    if (!btn) return;
 
-      const qid = btn.dataset.qid;
-      const optIndex = parseInt(btn.dataset.optindex, 10);
-      if (state.quiz.userAnswers[qid] !== undefined) return; // Already answered
+    const qid = btn.dataset.qid;
+    const optIndex = parseInt(btn.dataset.optindex, 10);
+    if (state.quiz.userAnswers[qid] !== undefined) return; // Already answered
 
-      const question = QUIZ_QUESTIONS.find(q => q.id === qid);
-      if (!question) return;
+    const question = QUIZ_QUESTIONS.find(q => q.id === qid);
+    if (!question) return;
 
-      state.quiz.userAnswers[qid] = optIndex;
-      const isCorrect = optIndex === question.correctIndex;
-      if (isCorrect) state.quiz.score++;
+    state.quiz.userAnswers[qid] = optIndex;
+    const isCorrect = optIndex === question.correctIndex;
+    if (isCorrect) state.quiz.score++;
 
-      // Highlight selected and correct buttons
-      const card = document.getElementById(`quiz-card-${qid}`);
-      const buttons = card.querySelectorAll('.quiz-option-btn');
-      buttons.forEach((b, idx) => {
-        b.disabled = true;
-        if (idx === question.correctIndex) {
-          b.classList.add('correct');
-        } else if (idx === optIndex && !isCorrect) {
-          b.classList.add('incorrect');
-        }
-      });
-
-      // Show explanation
-      const explainBox = document.getElementById(`explain-${qid}`);
-      if (explainBox) explainBox.classList.add('visible');
-
-      updateQuizScoreBadge();
+    // Highlight selected and correct buttons
+    const card = document.getElementById(`quiz-card-${qid}`);
+    const buttons = card.querySelectorAll('.quiz-option-btn');
+    buttons.forEach((b, idx) => {
+      b.disabled = true;
+      if (idx === question.correctIndex) {
+        b.classList.add('correct');
+      } else if (idx === optIndex && !isCorrect) {
+        b.classList.add('incorrect');
+      }
     });
+
+    // Show explanation
+    const explainBox = document.getElementById(`explain-${qid}`);
+    if (explainBox) explainBox.classList.add('visible');
+
+    updateQuizScoreBadge();
   }
 
   function updateQuizScoreBadge() {
@@ -949,6 +1030,19 @@
       });
     });
 
+    // Min-P Slider & Micro buttons
+    dom.minPSlider.addEventListener('input', e => {
+      state.minP = parseFloat(e.target.value);
+      updatePipelineAndRender();
+    });
+
+    dom.minPMicroButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.minP = parseFloat(btn.dataset.setMinp);
+        updatePipelineAndRender();
+      });
+    });
+
     // View Toggles
     dom.viewToggleBtns.forEach(btn => {
       btn.addEventListener('click', () => {
@@ -964,6 +1058,7 @@
       state.temperature = 0.05;
       state.topK = 1;
       state.topP = 1.0;
+      state.minP = 0.0;
       updatePipelineAndRender();
     });
 
@@ -971,6 +1066,7 @@
       state.temperature = 0.70;
       state.topK = state.tokens.length;
       state.topP = 0.90;
+      state.minP = 0.0;
       updatePipelineAndRender();
     });
 
@@ -978,6 +1074,7 @@
       state.temperature = 1.00;
       state.topK = 8;
       state.topP = 1.00;
+      state.minP = 0.00;
       loadScenario('capital-france');
     });
 
@@ -1069,7 +1166,8 @@
     dom.btnStoryAutoPlay.addEventListener('click', toggleAutoPlayStory);
     dom.btnStoryReset.addEventListener('click', () => loadStory(state.story.activeStoryId));
 
-    // Quiz Reset
+    // Quiz Delegation & Reset
+    dom.quizQuestionsContainer.addEventListener('click', handleQuizOptionClick);
     dom.btnResetQuiz.addEventListener('click', initQuizTab);
   }
 

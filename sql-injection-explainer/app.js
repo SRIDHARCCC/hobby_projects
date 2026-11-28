@@ -60,12 +60,31 @@
     loginPassword: document.getElementById('loginPassword'),
     executeLoginBtn: document.getElementById('executeLoginBtn'),
     sqlLivePreview: document.getElementById('sqlLivePreview'),
+    astDiffPanel: document.getElementById('astDiffPanel'),
+    astDiffBadge: document.getElementById('astDiffBadge'),
+    astIntendedTree: document.getElementById('astIntendedTree'),
+    astExecutedTree: document.getElementById('astExecutedTree'),
+    astDiffSummary: document.getElementById('astDiffSummary'),
     executionResultCard: document.getElementById('executionResultCard'),
     matchedRowsCountBadge: document.getElementById('matchedRowsCountBadge'),
     toggleEvalAccordionBtn: document.getElementById('toggleEvalAccordionBtn'),
     evalAccordionContent: document.getElementById('evalAccordionContent'),
     rowEvaluationList: document.getElementById('rowEvaluationList'),
     payloadTip: document.getElementById('payloadTip'),
+
+    // Blind SQLi Lab
+    blindPayloadInput: document.getElementById('blindPayloadInput'),
+    executeBlindProbeBtn: document.getElementById('executeBlindProbeBtn'),
+    blindSqlPreview: document.getElementById('blindSqlPreview'),
+    blindOracleCard: document.getElementById('blindOracleCard'),
+    blindLatencyValue: document.getElementById('blindLatencyValue'),
+    blindLatencyBar: document.getElementById('blindLatencyBar'),
+    blindProbeLog: document.getElementById('blindProbeLog'),
+    blindTargetUser: document.getElementById('blindTargetUser'),
+    startBlindExtractBtn: document.getElementById('startBlindExtractBtn'),
+    stopBlindExtractBtn: document.getElementById('stopBlindExtractBtn'),
+    blindExtractStatus: document.getElementById('blindExtractStatus'),
+    blindExtractedOutput: document.getElementById('blindExtractedOutput'),
 
     // Search Lab
     searchQueryInput: document.getElementById('searchQueryInput'),
@@ -113,6 +132,7 @@
 
     updateLivePreview();
     updateSearchPreview();
+    updateBlindPreview();
 
     // If an auth result is currently showing, re-run or advise
     if (state.lastAuthResult) {
@@ -138,6 +158,7 @@
 <span class="text-muted small">-- [1]: </span><span class="sql-str">${escapeHtml(JSON.stringify(rawUser))}</span>
 <span class="text-muted small">-- [2]: </span><span class="sql-str">${escapeHtml(JSON.stringify(rawPass))}</span>
       `.trim();
+      renderAstDiff(engine.parseWhereAst(rawUser, rawPass, state.mode));
       return;
     }
 
@@ -161,6 +182,61 @@
     }
 
     elements.sqlLivePreview.innerHTML = html;
+    renderAstDiff(engine.parseWhereAst(rawUser, rawPass, state.mode));
+  }
+
+  function renderAstDiff(astDiff) {
+    if (!elements.astDiffPanel || !astDiff) return;
+
+    const isSecure = astDiff.mode === 'secure';
+    if (isSecure) {
+      elements.astDiffBadge.className = 'badge badge-success';
+      elements.astDiffBadge.textContent = 'AST Locked (Prepared)';
+    } else if (astDiff.isMutated) {
+      elements.astDiffBadge.className = 'badge badge-danger';
+      elements.astDiffBadge.textContent = 'AST Mutated!';
+    } else {
+      elements.astDiffBadge.className = 'badge badge-success';
+      elements.astDiffBadge.textContent = 'AST Intact';
+    }
+
+    const intended = astDiff.intended;
+    elements.astIntendedTree.innerHTML = `
+      <div class="ast-node">WHERE (${intended.operator})</div>
+      <div class="ast-node">├─ ${escapeHtml(intended.left.field)} = ${intended.left.parameterized ? '?' : `'${escapeHtml(intended.left.value)}'`}</div>
+      <div class="ast-node">└─ ${escapeHtml(intended.right.field)} = ${intended.right.parameterized ? '?' : `'${escapeHtml(intended.right.value)}'`}</div>
+    `;
+
+    const exec = astDiff.executed;
+    let execHtml = '';
+    if (astDiff.stackedDrop) {
+      execHtml = `
+        <div class="ast-node">Stmt 1: SELECT * FROM users WHERE ...</div>
+        <div class="ast-node ast-node-injected">Stmt 2: DROP TABLE users [STACKED]</div>
+      `;
+    } else if (isSecure) {
+      execHtml = `
+        <div class="ast-node">WHERE (AND) [LOCKED]</div>
+        <div class="ast-node">├─ username = ?</div>
+        <div class="ast-node">└─ password = ?</div>
+      `;
+    } else {
+      execHtml = `<div class="ast-node ${astDiff.isMutated ? 'ast-node-injected' : ''}">WHERE (${exec.type})</div>`;
+      execHtml += `<div class="ast-node">├─ username = '${escapeHtml(exec.left ? exec.left.value : '')}'</div>`;
+      if (astDiff.hasInjectedOr && astDiff.injectedOrBranches) {
+        astDiff.injectedOrBranches.forEach(br => {
+          execHtml += `<div class="ast-node ast-node-injected">├─ OR ${escapeHtml(br.expr)} [INJECTED${br.alwaysTrue ? ': TRUE' : ''}]</div>`;
+        });
+      }
+      if (astDiff.passwordPruned) {
+        execHtml += `<div class="ast-node ast-node-pruned">└─ AND password = '...' [PRUNED BY ${escapeHtml(astDiff.commentMarker || '--')}]</div>`;
+      } else {
+        execHtml += `<div class="ast-node">└─ AND password = '${escapeHtml(intended.right.value)}'</div>`;
+      }
+    }
+
+    elements.astExecutedTree.innerHTML = execHtml;
+    elements.astDiffSummary.textContent = astDiff.summary || '';
   }
 
   function findFirstCommentIndex(str) {
@@ -238,6 +314,9 @@
     const result = engine.executeLogin(username, password, state.mode);
     state.lastAuthResult = result;
 
+    if (result.astDiff) {
+      renderAstDiff(result.astDiff);
+    }
     renderLoginResult(result, username, password);
     renderRowEvaluations(result);
     highlightDbRows(result.rows || []);
@@ -249,14 +328,18 @@
 
     if (!result.success) {
       card.className = 'result-card danger-auth';
+      const hasError = Boolean(result.error);
       card.innerHTML = `
         <div class="result-status-header">
           <div class="result-status-title">
-            <span style="color: #ef4444;">❌ Access Denied</span>
+            <span style="color: #ef4444;">${hasError ? '💥 Database Error / Query Halted' : '❌ Access Denied'}</span>
           </div>
-          <span class="badge badge-danger">0 Records Matched</span>
+          <span class="badge badge-danger">${hasError ? 'SQL Error' : '0 Records Matched'}</span>
         </div>
-        <p class="text-secondary small">The query returned no matching user rows with the provided credentials.</p>
+        ${hasError
+          ? `<div class="error-alert-box"><strong>Error:</strong> ${escapeHtml(result.error)}</div>`
+          : `<p class="text-secondary small">The query returned no matching user rows with the provided credentials.</p>`
+        }
         
         <div class="analysis-explanation ${state.mode === 'secure' ? 'safe' : 'vuln'}">
           <strong>Database Analysis:</strong> ${escapeHtml(result.analysis?.explanation || 'Query executed without matching rows.')}
@@ -366,6 +449,160 @@
     if (result.isUnionLeak) {
       completeMission(3);
     }
+  }
+
+  /* ==========================================================================
+     Blind SQLi Lab (Boolean & Time-Based + Char-by-Char Extractor)
+     ========================================================================== */
+  let blindExtractTimer = null;
+  const blindProbeHistory = [];
+
+  function populateBlindTargetUsers() {
+    if (!elements.blindTargetUser) return;
+    const users = engine.getUsers();
+    elements.blindTargetUser.innerHTML = users
+      .map(u => `<option value="${escapeHtml(u.username)}">${escapeHtml(u.username)} (${escapeHtml(u.role)})</option>`)
+      .join('');
+  }
+
+  function updateBlindPreview() {
+    if (!elements.blindSqlPreview || !elements.blindPayloadInput) return;
+    const payload = elements.blindPayloadInput.value;
+    if (state.mode === 'secure') {
+      elements.blindSqlPreview.innerHTML = `
+<span class="sql-kw">SELECT</span> id, username <span class="sql-kw">FROM</span> <span class="sql-id">users</span> <span class="sql-kw">WHERE</span> username = <span class="sql-param">?</span>;
+<span class="text-muted small">-- Bound Parameter: </span><span class="sql-str">${escapeHtml(JSON.stringify(payload))}</span>
+      `.trim();
+    } else {
+      elements.blindSqlPreview.innerHTML = `
+<span class="sql-kw">SELECT</span> id, username <span class="sql-kw">FROM</span> <span class="sql-id">users</span> <span class="sql-kw">WHERE</span> username = '<span class="sql-payload">${escapeHtml(payload)}</span>';
+      `.trim();
+    }
+  }
+
+  function renderBlindOracle(result, payload) {
+    if (!elements.blindOracleCard) return;
+
+    const isNeutralized = result.neutralized;
+    const cardClass = isNeutralized
+      ? 'result-card success-auth'
+      : (result.matched ? 'result-card danger-auth' : 'result-card');
+
+    elements.blindOracleCard.className = cardClass;
+    elements.blindOracleCard.innerHTML = `
+      <div class="result-status-header">
+        <div class="result-status-title">
+          <span>${isNeutralized ? '🛡️ Probe Neutralized' : (result.matched ? '✅ Oracle: TRUE' : '❌ Oracle: FALSE')}</span>
+        </div>
+        <span class="badge ${isNeutralized ? 'badge-success' : (result.matched ? 'badge-danger' : 'badge-subtle')}">
+          ${escapeHtml(result.probeType.toUpperCase())}
+        </span>
+      </div>
+      <p class="small" style="margin-bottom: 0.5rem;">${escapeHtml(result.oracleResponse)}</p>
+      <div class="analysis-explanation ${isNeutralized ? 'safe' : 'vuln'}">
+        <strong>Analysis:</strong> ${escapeHtml(result.explanation)}
+      </div>
+    `;
+
+    const latency = result.simulatedLatencyMs || 0;
+    elements.blindLatencyValue.textContent = `${latency} ms`;
+    const pct = Math.min(100, Math.round((latency / 2000) * 100));
+    elements.blindLatencyBar.style.width = `${Math.max(4, pct)}%`;
+
+    blindProbeHistory.unshift({
+      payload,
+      matched: result.matched,
+      neutralized: result.neutralized,
+      latency
+    });
+    if (blindProbeHistory.length > 8) blindProbeHistory.pop();
+
+    elements.blindProbeLog.innerHTML = blindProbeHistory.map(item => `
+      <div class="blind-log-item">
+        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(item.payload)}</span>
+        <span class="badge ${item.neutralized ? 'badge-success' : (item.matched ? 'badge-danger' : 'badge-subtle')}">
+          ${item.neutralized ? 'SAFE' : (item.matched ? 'TRUE' : 'FALSE')} · ${item.latency}ms
+        </span>
+      </div>
+    `).join('');
+  }
+
+  function executeBlindProbe() {
+    if (!elements.blindPayloadInput) return;
+    const payload = elements.blindPayloadInput.value;
+    const result = engine.executeBlindCheck(payload, state.mode);
+    renderBlindOracle(result, payload);
+  }
+
+  function stopBlindExtraction(statusText = 'Stopped') {
+    if (blindExtractTimer) {
+      clearInterval(blindExtractTimer);
+      blindExtractTimer = null;
+    }
+    if (elements.startBlindExtractBtn) elements.startBlindExtractBtn.disabled = false;
+    if (elements.stopBlindExtractBtn) elements.stopBlindExtractBtn.disabled = true;
+    if (elements.blindExtractStatus) {
+      elements.blindExtractStatus.className = 'badge badge-subtle';
+      elements.blindExtractStatus.textContent = statusText;
+    }
+  }
+
+  function startBlindExtraction() {
+    stopBlindExtraction('Starting...');
+    const targetUsername = elements.blindTargetUser ? elements.blindTargetUser.value : 'admin';
+    const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*_-+=?';
+
+    if (state.mode === 'secure') {
+      const probe = `${targetUsername}' AND SUBSTR(password, 1, 1) = 'A' --`;
+      const res = engine.executeBlindCheck(probe, 'secure');
+      renderBlindOracle(res, probe);
+      elements.blindExtractStatus.className = 'badge badge-success';
+      elements.blindExtractStatus.textContent = 'Blocked (Secure)';
+      elements.blindExtractedOutput.innerHTML = `🛡️ <strong>Extraction Blocked:</strong> Secure Prepared Statement mode neutralized the blind probe. Extracted: <code>(none)</code>`;
+      return;
+    }
+
+    let pos = 1;
+    let charIdx = 0;
+    let extracted = '';
+    let probeCount = 0;
+
+    elements.startBlindExtractBtn.disabled = true;
+    elements.stopBlindExtractBtn.disabled = false;
+    elements.blindExtractStatus.className = 'badge badge-warning';
+    elements.blindExtractStatus.textContent = 'Extracting...';
+
+    blindExtractTimer = setInterval(() => {
+      if (charIdx >= charset.length) {
+        stopBlindExtraction('Complete');
+        elements.blindExtractStatus.className = 'badge badge-danger';
+        elements.blindExtractStatus.textContent = 'Extracted!';
+        elements.blindExtractedOutput.innerHTML = `
+          <div>🚨 <strong>Extracted Password for <code>${escapeHtml(targetUsername)}</code></strong> (${probeCount} probes):</div>
+          <div class="blind-extracted-chars">${escapeHtml(extracted || '(empty)')}</div>
+        `;
+        return;
+      }
+
+      const candidate = charset[charIdx];
+      const probe = `${targetUsername}' AND SUBSTR(password, ${pos}, 1) = '${candidate}' --`;
+      const res = engine.executeBlindCheck(probe, 'vulnerable');
+      probeCount++;
+
+      if (res.matched) {
+        extracted += candidate;
+        pos++;
+        charIdx = 0;
+        renderBlindOracle(res, probe);
+      } else {
+        charIdx++;
+      }
+
+      elements.blindExtractedOutput.innerHTML = `
+        <div>Probing pos <strong>${pos}</strong> = <code>'${escapeHtml(candidate)}'</code> (${probeCount} probes)</div>
+        <div class="blind-extracted-chars">${escapeHtml(extracted)}<span style="opacity:0.5;">_</span></div>
+      `;
+    }, 25);
   }
 
   /* ==========================================================================
@@ -615,14 +852,30 @@
     elements.searchQueryInput.addEventListener('input', updateSearchPreview);
     elements.executeSearchBtn.addEventListener('click', executeSearch);
 
+    // Blind SQLi Lab
+    if (elements.blindPayloadInput) {
+      elements.blindPayloadInput.addEventListener('input', updateBlindPreview);
+      elements.executeBlindProbeBtn.addEventListener('click', executeBlindProbe);
+      elements.startBlindExtractBtn.addEventListener('click', startBlindExtraction);
+      elements.stopBlindExtractBtn.addEventListener('click', () => stopBlindExtraction('Stopped'));
+      document.querySelectorAll('.blind-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          elements.blindPayloadInput.value = chip.getAttribute('data-payload') || '';
+          updateBlindPreview();
+        });
+      });
+    }
+
     // DB Filter
     elements.dbFilterInput.addEventListener('input', (e) => {
       renderDatabaseInspector(e.target.value);
     });
 
     // Initial renders
+    populateBlindTargetUsers();
     updateLivePreview();
     updateSearchPreview();
+    updateBlindPreview();
     renderDatabaseInspector();
     renderMissionUI();
     executeSearch(); // populate initial search table
@@ -631,6 +884,7 @@
   // Public Interface for Inline HTML event callbacks
   window.App = {
     updateLivePreview,
+    updateBlindPreview,
     applySearchPreset: function (preset) {
       if (preset === 'users') {
         elements.searchQueryInput.value = "' UNION SELECT id, username, password, email, role, secret_data FROM users --";

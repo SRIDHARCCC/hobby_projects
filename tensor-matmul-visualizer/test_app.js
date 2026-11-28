@@ -144,6 +144,29 @@ assert(codes.numpy && codes.numpy.includes('A @ B'), 'Generates valid NumPy snip
 assert(codes.pytorch && codes.pytorch.includes('torch.matmul'), 'Generates valid PyTorch snippet');
 assert(codes.einsum && codes.einsum.includes('np.einsum'), 'Generates valid Einsum snippet');
 
+// 5. Einsum Signature & Transpose Utilities
+console.log('\n[5/5] Testing generateEinsumSignature, transposeShape & transposeMatrix2D...');
+
+// generateEinsumSignature
+assert(Engine.generateEinsumSignature(case5) === "np.einsum('ik,kj->ij', A, B)", '2D einsum signature is ik,kj->ij');
+assert(Engine.generateEinsumSignature(case1) === "np.einsum('aik,akj->aij', A, B)", '3D batch einsum signature is aik,akj->aij');
+assert(Engine.generateEinsumSignature(case2) === "np.einsum('abik,abkj->abij', A, B)", '4D attention einsum signature is abik,abkj->abij');
+assert(Engine.generateEinsumSignature(case4) === "np.einsum('aik,kj->aij', A, B)", 'Asymmetric rank 3 @ rank 2 einsum signature is aik,kj->aij');
+assert(Engine.generateEinsumSignature(case6) === null, 'Invalid analysis returns null einsum signature');
+
+// transposeShape
+assert(JSON.stringify(Engine.transposeShape([2, 3])) === '[3,2]', 'transposeShape swaps 2D shape [2, 3] -> [3, 2]');
+assert(JSON.stringify(Engine.transposeShape([2, 4, 8, 16])) === '[2,4,16,8]', 'transposeShape swaps last two dims of 4D shape');
+const origShape = [2, 3, 4];
+const tShape = Engine.transposeShape(origShape);
+assert(JSON.stringify(origShape) === '[2,3,4]' && JSON.stringify(tShape) === '[2,4,3]', 'transposeShape does not mutate input array');
+
+// transposeMatrix2D
+const mat = [[1, 2, 3], [4, 5, 6]];
+const matT = Engine.transposeMatrix2D(mat);
+assert(JSON.stringify(matT) === '[[1,4],[2,5],[3,6]]', 'transposeMatrix2D transposes 2x3 matrix to 3x2');
+assert(JSON.stringify(Engine.transposeMatrix2D([])) === '[]', 'transposeMatrix2D handles empty matrix');
+
 // Final summary
 console.log('\n===============================================================');
 if (failedTests === 0) {

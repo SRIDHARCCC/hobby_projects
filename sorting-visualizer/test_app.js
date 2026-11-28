@@ -1,8 +1,10 @@
 /**
  * End-to-end verification script for SortLab (Sorting Visualizer)
  */
+const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const SortingEngine = require('./sorting-engine.js');
 
 console.log("=== RUNNING SORTLAB INTEGRATION SUITE ===");
 
@@ -10,6 +12,7 @@ console.log("=== RUNNING SORTLAB INTEGRATION SUITE ===");
 const requiredFiles = [
   'index.html',
   'style.css',
+  'sorting-engine.js',
   'app.js',
   'server.py',
   'Dockerfile',
@@ -28,124 +31,84 @@ requiredFiles.forEach(file => {
   const stat = fs.statSync(filePath);
   console.log(`  ✓ ${file} (${stat.size} bytes)`);
 });
-console.log("✓ Check 1 Passed: All 8 core files exist.");
+console.log("✓ Check 1 Passed: All 9 core files exist.");
 
-// Check 2: Core Algorithm Verification
-console.log("\n[Check 2] Verifying Core Sorting Implementations:");
+// Check 2: Production SortingEngine Generator Verification
+console.log("\n[Check 2] Verifying Production SortingEngine Generators (5 algorithms):");
 
-// Bubble Sort logic
-function bubbleSort(arr) {
-  const a = [...arr];
-  let n = a.length;
-  let swapped;
-  let comps = 0, swaps = 0;
-  for (let i = 0; i < n - 1; i++) {
-    swapped = false;
-    for (let j = 0; j < n - i - 1; j++) {
-      comps++;
-      if (a[j] > a[j + 1]) {
-        let temp = a[j];
-        a[j] = a[j + 1];
-        a[j + 1] = temp;
-        swaps++;
-        swapped = true;
+const algorithms = ['bubble', 'selection', 'merge', 'insertion', 'quick'];
+assert.deepStrictEqual(
+  SortingEngine.ALGORITHMS.slice().sort(),
+  algorithms.slice().sort(),
+  'SortingEngine.ALGORITHMS should expose all 5 algorithms'
+);
+
+function runGeneratorToCompletion(algo, input) {
+  const arr = [...input];
+  const stats = { comparisons: 0, swaps: 0 };
+  const gen = SortingEngine.createGenerator(algo, arr, stats);
+
+  let steps = 0;
+  let sawPivot = false;
+  let lastDescriptor = null;
+
+  while (true) {
+    const res = gen.next();
+    if (res.value) {
+      lastDescriptor = res.value;
+      if (res.value.highlights && res.value.highlights.pivot !== undefined) {
+        sawPivot = true;
       }
     }
-    if (!swapped) break;
-  }
-  return { sorted: a, comps, swaps };
-}
-
-// Selection Sort logic
-function selectionSort(arr) {
-  const a = [...arr];
-  let n = a.length;
-  let comps = 0, swaps = 0;
-  for (let i = 0; i < n - 1; i++) {
-    let minIdx = i;
-    for (let j = i + 1; j < n; j++) {
-      comps++;
-      if (a[j] < a[minIdx]) {
-        minIdx = j;
-      }
-    }
-    if (minIdx !== i) {
-      let temp = a[i];
-      a[i] = a[minIdx];
-      a[minIdx] = temp;
-      swaps++;
-    }
-  }
-  return { sorted: a, comps, swaps };
-}
-
-// Merge Sort logic
-function mergeSort(arr) {
-  const a = [...arr];
-  let comps = 0, writes = 0;
-
-  function merge(low, mid, high) {
-    const left = a.slice(low, mid + 1);
-    const right = a.slice(mid + 1, high + 1);
-    let i = 0, j = 0, k = low;
-    while (i < left.length && j < right.length) {
-      comps++;
-      if (left[i] <= right[j]) {
-        a[k++] = left[i++];
-      } else {
-        a[k++] = right[j++];
-      }
-      writes++;
-    }
-    while (i < left.length) {
-      a[k++] = left[i++];
-      writes++;
-    }
-    while (j < right.length) {
-      a[k++] = right[j++];
-      writes++;
+    if (res.done) break;
+    steps++;
+    if (steps > 10000) {
+      throw new Error(`Generator for ${algo} exceeded step safety limit`);
     }
   }
 
-  function sort(low, high) {
-    if (low < high) {
-      const mid = Math.floor((low + high) / 2);
-      sort(low, mid);
-      sort(mid + 1, high);
-      merge(low, mid, high);
-    }
-  }
-
-  sort(0, a.length - 1);
-  return { sorted: a, comps, writes };
+  return { sorted: arr, stats, steps, sawPivot, lastDescriptor };
 }
 
 const testInputs = [
-  [64, 34, 25, 12, 22, 11, 90],
-  [5, 4, 3, 2, 1],
-  [1, 2, 3, 4, 5],
-  [42],
-  [9, 9, 3, 3, 7, 1]
+  { name: 'standard random', data: [64, 34, 25, 12, 22, 11, 90] },
+  { name: 'reversed', data: [5, 4, 3, 2, 1] },
+  { name: 'already sorted', data: [1, 2, 3, 4, 5] },
+  { name: 'single element', data: [42] },
+  { name: 'empty array', data: [] },
+  { name: 'duplicates', data: [9, 9, 3, 3, 7, 1] },
+  { name: 'all equal', data: [7, 7, 7, 7] },
+  { name: 'negatives and zero', data: [-5, 0, -1, 3, 0] }
 ];
 
-testInputs.forEach((input, idx) => {
-  const expected = [...input].sort((a, b) => a - b);
-  const rBubble = bubbleSort(input);
-  const rSelect = selectionSort(input);
-  const rMerge = mergeSort(input);
+testInputs.forEach(({ name, data }, idx) => {
+  const expected = [...data].sort((a, b) => a - b);
 
-  const bubbleMatch = JSON.stringify(rBubble.sorted) === JSON.stringify(expected);
-  const selectMatch = JSON.stringify(rSelect.sorted) === JSON.stringify(expected);
-  const mergeMatch = JSON.stringify(rMerge.sorted) === JSON.stringify(expected);
+  algorithms.forEach(algo => {
+    const result = runGeneratorToCompletion(algo, data);
+    assert.deepStrictEqual(
+      result.sorted,
+      expected,
+      `${algo} failed on "${name}" [${data.join(', ')}]`
+    );
 
-  if (!bubbleMatch || !selectMatch || !mergeMatch) {
-    console.error(`FAILED: Sorting test case ${idx} failed on input [${input.join(', ')}]`);
-    process.exit(1);
-  }
-  console.log(`  ✓ Case ${idx + 1}: Input [${input.slice(0, 5).join(', ')}${input.length > 5 ? '...' : ''}] sorted correctly by all 3 algorithms`);
+    // Final descriptor should mark all indices as sorted
+    assert.ok(result.lastDescriptor && result.lastDescriptor.highlights, `${algo} missing final highlights`);
+    assert.strictEqual(
+      result.lastDescriptor.highlights.sorted.size,
+      data.length,
+      `${algo} should mark all ${data.length} indices sorted on "${name}"`
+    );
+
+    if (algo === 'quick' && data.length >= 2) {
+      assert.ok(result.sawPivot, `quick sort should emit pivot highlight on "${name}"`);
+    }
+  });
+
+  console.log(`  ✓ Case ${idx + 1} (${name}): [${data.slice(0, 5).join(', ')}${data.length > 5 ? '...' : ''}] sorted by all 5 algorithms`);
 });
 
-console.log("✓ Check 2 Passed: Bubble, Selection & Merge Sort algorithms validated.");
+console.log("✓ Check 2 Passed: Bubble, Selection, Merge, Insertion & Quick Sort generators validated.");
 
 console.log("\n==========================================");
 console.log("🎉 ALL TESTS PASSED! APPLICATION VERIFIED.");

@@ -21,8 +21,53 @@ const state = {
   // Engine instances
   engine1: null,
   engine2: null,
-  engine3: null
+  engine3: null,
+
+  // Sound state (default OFF)
+  soundEnabled: false
 };
+
+let audioCtx = null;
+
+function ensureAudioContext() {
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    audioCtx = new AudioContextClass();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function playTone(soundMeta, maxVal) {
+  if (!state.soundEnabled || state.mode !== 'single' || !audioCtx || !soundMeta) return;
+  if (typeof soundMeta.value !== 'number') return;
+
+  const ctx = audioCtx;
+  if (ctx.state === 'suspended') return;
+
+  const safeMax = Math.max(maxVal, 1);
+  const ratio = Math.max(0, Math.min(1, soundMeta.value / safeMax));
+  const freq = 220 + ratio * 580;
+
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  osc.type = soundMeta.type === 'compare' ? 'sine' : 'triangle';
+  osc.frequency.setValueAtTime(freq, now);
+
+  gain.gain.setValueAtTime(0.035, now);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+
+  osc.start(now);
+  osc.stop(now + 0.06);
+}
 
 const SPEED_DELAYS = {
   1: 650, // Very slow
@@ -58,6 +103,7 @@ const playBtn = document.getElementById('playBtn');
 const pauseBtn = document.getElementById('pauseBtn');
 const stepBtn = document.getElementById('stepBtn');
 const resetBtn = document.getElementById('resetBtn');
+const soundToggleBtn = document.getElementById('soundToggleBtn');
 
 const algoSelect1 = document.getElementById('algoSelect1');
 const complexityTag1 = document.getElementById('complexityTag1');
@@ -114,6 +160,39 @@ const ALGO_CONCEPTS = {
   merge(arr, l, m, r);
 }</code></pre>
       </div>`
+  },
+  insertion: {
+    title: '💡 How Insertion Sort Works',
+    complexity: 'Time: O(n²) | Space: O(1)',
+    body: `
+      <p><strong>Mechanism:</strong> Builds the sorted array one item at a time. Picks the next <em>key</em> element and shifts larger sorted elements right until the key fits into its proper slot.</p>
+      <p><strong>Key Feature:</strong> Adaptive and fast (<strong>O(n)</strong>) on nearly-sorted or small arrays, and preserves relative order of equal items (stable).</p>
+      <div class="code-preview">
+        <pre><code>for (let i = 1; i &lt; n; i++) {
+  const key = arr[i];
+  let j = i - 1;
+  while (j &gt;= 0 &amp;&amp; arr[j] &gt; key) {
+    arr[j + 1] = arr[j];
+    j--;
+  }
+  arr[j + 1] = key;
+}</code></pre>
+      </div>`
+  },
+  quick: {
+    title: '💡 How Quick Sort Works',
+    complexity: 'Time: O(n log n) avg | Space: O(log n)',
+    body: `
+      <p><strong>Mechanism:</strong> Picks a <em>pivot</em> element and partitions the subarray so values smaller than the pivot move left and larger values move right, locking the pivot in its final position before recursing.</p>
+      <p><strong>Key Feature:</strong> In-place divide-and-conquer with strong cache locality, typically the fastest general-purpose sort in practice.</p>
+      <div class="code-preview">
+        <pre><code>function quickSort(arr, low, high) {
+  if (low &gt;= high) return;
+  const p = partition(arr, low, high);
+  quickSort(arr, low, p - 1);
+  quickSort(arr, p + 1, high);
+}</code></pre>
+      </div>`
   }
 };
 
@@ -131,6 +210,7 @@ class SortEngine {
     this.explanationElement = document.getElementById(`explanationText${panelIndex}`);
     
     this.array = [];
+    this.stats = { comparisons: 0, swaps: 0 };
     this.comparisons = 0;
     this.swaps = 0;
     this.generator = null;
@@ -139,6 +219,7 @@ class SortEngine {
 
   init(sourceArray) {
     this.array = [...sourceArray];
+    this.stats = { comparisons: 0, swaps: 0 };
     this.comparisons = 0;
     this.swaps = 0;
     this.isFinished = false;
@@ -159,18 +240,14 @@ class SortEngine {
   }
 
   updateStats() {
+    this.comparisons = this.stats.comparisons;
+    this.swaps = this.stats.swaps;
     this.compElement.textContent = this.comparisons;
     this.swapElement.textContent = this.swaps;
   }
 
   createGenerator() {
-    if (this.algoType === 'bubble') {
-      return this.bubbleSort();
-    } else if (this.algoType === 'selection') {
-      return this.selectionSort();
-    } else if (this.algoType === 'merge') {
-      return this.mergeSort();
-    }
+    return SortingEngine.createGenerator(this.algoType, this.array, this.stats);
   }
 
   renderBars(highlights = {}) {
@@ -200,6 +277,8 @@ class SortEngine {
         bar.classList.add('swapping');
       } else if (highlights.overwriting && highlights.overwriting.includes(idx)) {
         bar.classList.add('overwriting');
+      } else if (highlights.pivot !== undefined && highlights.pivot === idx) {
+        bar.classList.add('pivot');
       } else if (highlights.min !== undefined && highlights.min === idx) {
         bar.classList.add('min-candidate');
       } else if (highlights.comparing && highlights.comparing.includes(idx)) {
@@ -216,284 +295,21 @@ class SortEngine {
     });
   }
 
-  // Bubble Sort Step Generator
-  *bubbleSort() {
-    const arr = this.array;
-    const n = arr.length;
-    const sortedIndices = new Set();
-
-    for (let i = 0; i < n; i++) {
-      let swappedInThisPass = false;
-
-      for (let j = 0; j < n - i - 1; j++) {
-        this.comparisons++;
-        this.updateStats();
-
-        // 1. Highlight comparing
-        yield {
-          render: () => this.renderBars({
-            comparing: [j, j + 1],
-            sorted: sortedIndices
-          }),
-          explanation: `Comparing adjacent items: index <code>${j}</code> (value <strong>${arr[j]}</strong>) and index <code>${j + 1}</code> (value <strong>${arr[j + 1]}</strong>).`
-        };
-
-        if (arr[j] > arr[j + 1]) {
-          // 2. Swapping
-          const temp = arr[j];
-          arr[j] = arr[j + 1];
-          arr[j + 1] = temp;
-          this.swaps++;
-          swappedInThisPass = true;
-          this.updateStats();
-
-          yield {
-            render: () => this.renderBars({
-              swapping: [j, j + 1],
-              sorted: sortedIndices
-            }),
-            explanation: `Since <strong>${temp} &gt; ${arr[j]}</strong>, they are out of order! 🔀 Swapping index <code>${j}</code> and <code>${j + 1}</code>.`
-          };
-        }
-      }
-
-      // Largest unsorted element is now at its final resting place
-      const sortedIdx = n - i - 1;
-      sortedIndices.add(sortedIdx);
-
-      yield {
-        render: () => this.renderBars({ sorted: sortedIndices }),
-        explanation: `Pass <strong>${i + 1}</strong> complete: <strong>${arr[sortedIdx]}</strong> has bubbled up to its final sorted position at index <code>${sortedIdx}</code>.`
-      };
-
-      // Optimization: if no swaps occurred, the array is already sorted!
-      if (!swappedInThisPass) {
-        for (let k = 0; k < n; k++) sortedIndices.add(k);
-        yield {
-          render: () => this.renderBars({ sorted: sortedIndices }),
-          explanation: `🎯 <strong>Early Exit:</strong> No swaps occurred during this entire pass! The array is completely sorted.`
-        };
-        break;
-      }
-    }
-
-    // Ensure all sorted
-    for (let k = 0; k < n; k++) sortedIndices.add(k);
-    this.isFinished = true;
-    this.setStatus('Completed 🎉', 'status-done');
-    return {
-      render: () => this.renderBars({ sorted: sortedIndices }),
-      explanation: `Bubble Sort finished! Total comparisons: <strong>${this.comparisons}</strong>, total swaps: <strong>${this.swaps}</strong>.`
-    };
-  }
-
-  // Selection Sort Step Generator
-  *selectionSort() {
-    const arr = this.array;
-    const n = arr.length;
-    const sortedIndices = new Set();
-
-    for (let i = 0; i < n; i++) {
-      let minIdx = i;
-
-      yield {
-        render: () => this.renderBars({
-          min: minIdx,
-          sorted: sortedIndices
-        }),
-        explanation: `Pass <strong>${i + 1}</strong>: Setting initial minimum candidate as index <code>${i}</code> (value: <strong>${arr[i]}</strong>). Scanning rest of list...`
-      };
-
-      for (let j = i + 1; j < n; j++) {
-        this.comparisons++;
-        this.updateStats();
-
-        yield {
-          render: () => this.renderBars({
-            comparing: [j],
-            min: minIdx,
-            sorted: sortedIndices
-          }),
-          explanation: `Checking index <code>${j}</code> (value <strong>${arr[j]}</strong>) against current minimum <strong>${arr[minIdx]}</strong> at index <code>${minIdx}</code>.`
-        };
-
-        if (arr[j] < arr[minIdx]) {
-          minIdx = j;
-          yield {
-            render: () => this.renderBars({
-              min: minIdx,
-              sorted: sortedIndices
-            }),
-            explanation: `✨ New minimum discovered! Found smaller value <strong>${arr[minIdx]}</strong> at index <code>${minIdx}</code>.`
-          };
-        }
-      }
-
-      // Swap minimum into slot i if needed
-      if (minIdx !== i) {
-        this.swaps++;
-        this.updateStats();
-        const oldVal = arr[i];
-        const minVal = arr[minIdx];
-
-        arr[minIdx] = oldVal;
-        arr[i] = minVal;
-
-        yield {
-          render: () => this.renderBars({
-            swapping: [i, minIdx],
-            sorted: sortedIndices
-          }),
-          explanation: `🔀 Swapping minimum element <strong>${minVal}</strong> from index <code>${minIdx}</code> into sorted position at index <code>${i}</code>.`
-        };
-      } else {
-        yield {
-          render: () => this.renderBars({
-            min: i,
-            sorted: sortedIndices
-          }),
-          explanation: `Element <strong>${arr[i]}</strong> at index <code>${i}</code> is already the smallest remaining. No swap needed!`
-        };
-      }
-
-      sortedIndices.add(i);
-      yield {
-        render: () => this.renderBars({ sorted: sortedIndices }),
-        explanation: `Position <code>${i}</code> is now permanently locked into sorted order.`
-      };
-    }
-
-    for (let k = 0; k < n; k++) sortedIndices.add(k);
-    this.isFinished = true;
-    this.setStatus('Completed 🎉', 'status-done');
-    return {
-      render: () => this.renderBars({ sorted: sortedIndices }),
-      explanation: `Selection Sort finished! Total comparisons: <strong>${this.comparisons}</strong>, total swaps: <strong>${this.swaps}</strong>.`
-    };
-  }
-
-  // Merge Sort Step Generator
-  *mergeSort() {
-    const arr = this.array;
-    const n = arr.length;
-    const sortedIndices = new Set();
-
-    yield* this.mergeSortRecursive(0, n - 1, sortedIndices);
-
-    for (let k = 0; k < n; k++) sortedIndices.add(k);
-    this.isFinished = true;
-    this.setStatus('Completed 🎉', 'status-done');
-    return {
-      render: () => this.renderBars({ sorted: sortedIndices }),
-      explanation: `Merge Sort finished! Total comparisons: <strong>${this.comparisons}</strong>, total writes: <strong>${this.swaps}</strong>.`
-    };
-  }
-
-  *mergeSortRecursive(start, end, sortedIndices) {
-    if (start >= end) return;
-    const mid = Math.floor((start + end) / 2);
-
-    yield {
-      render: () => this.renderBars({
-        range: [start, end],
-        sorted: sortedIndices
-      }),
-      explanation: `Divide: Splitting subarray [<code>${start}..${end}</code>] at midpoint <code>${mid}</code>.`
-    };
-
-    yield* this.mergeSortRecursive(start, mid, sortedIndices);
-    yield* this.mergeSortRecursive(mid + 1, end, sortedIndices);
-    yield* this.mergeArrays(start, mid, end, sortedIndices);
-  }
-
-  *mergeArrays(start, mid, end, sortedIndices) {
-    const arr = this.array;
-    const leftPart = arr.slice(start, mid + 1);
-    const rightPart = arr.slice(mid + 1, end + 1);
-
-    yield {
-      render: () => this.renderBars({
-        range: [start, end],
-        sorted: sortedIndices
-      }),
-      explanation: `Conquer: Merging sorted halves [<code>${start}..${mid}</code>] and [<code>${mid + 1}..${end}</code>].`
-    };
-
-    let i = 0;
-    let j = 0;
-    const temp = [];
-
-    while (i < leftPart.length && j < rightPart.length) {
-      this.comparisons++;
-      this.updateStats();
-
-      const leftIdx = start + i;
-      const rightIdx = mid + 1 + j;
-
-      yield {
-        render: () => this.renderBars({
-          range: [start, end],
-          comparing: [leftIdx, rightIdx],
-          sorted: sortedIndices
-        }),
-        explanation: `Comparing left element <strong>${leftPart[i]}</strong> (index <code>${leftIdx}</code>) with right element <strong>${rightPart[j]}</strong> (index <code>${rightIdx}</code>).`
-      };
-
-      if (leftPart[i] <= rightPart[j]) {
-        temp.push(leftPart[i]);
-        i++;
-      } else {
-        temp.push(rightPart[j]);
-        j++;
-      }
-    }
-
-    while (i < leftPart.length) {
-      temp.push(leftPart[i]);
-      i++;
-    }
-
-    while (j < rightPart.length) {
-      temp.push(rightPart[j]);
-      j++;
-    }
-
-    for (let t = 0; t < temp.length; t++) {
-      const targetIdx = start + t;
-      arr[targetIdx] = temp[t];
-      this.swaps++;
-      this.updateStats();
-
-      if (start === 0 && end === arr.length - 1) {
-        sortedIndices.add(targetIdx);
-      }
-
-      yield {
-        render: () => this.renderBars({
-          range: [start, end],
-          overwriting: [targetIdx],
-          sorted: sortedIndices
-        }),
-        explanation: `Writing sorted element <strong>${temp[t]}</strong> into array index <code>${targetIdx}</code>.`
-      };
-    }
-
-    yield {
-      render: () => this.renderBars({
-        range: [start, end],
-        sorted: sortedIndices
-      }),
-      explanation: `Subarray [<code>${start}..${end}</code>] is now merged in sorted sequence.`
-    };
-  }
-
   step() {
     if (this.isFinished || !this.generator) return true;
     const result = this.generator.next();
+    this.updateStats();
+
     if (result.value) {
-      if (result.value.render) result.value.render();
-      if (result.value.explanation) this.setExplanation(result.value.explanation);
+      this.renderBars(result.value.highlights || {});
+      if (result.value.explanation) {
+        this.setExplanation(result.value.explanation);
+      }
+      if (this.panelIndex === 1 && result.value.sound) {
+        playTone(result.value.sound, Math.max(...this.array, 100));
+      }
     }
+
     if (result.done) {
       this.isFinished = true;
       this.setStatus('Completed 🎉', 'status-done');
@@ -737,7 +553,7 @@ function updateConceptExplanation(algo) {
       complexityTag1.textContent = data.complexity;
     }
     if (swapLabel1) {
-      swapLabel1.textContent = algo === 'merge' ? 'Writes / Merges' : 'Swaps';
+      swapLabel1.textContent = algo === 'merge' ? 'Writes / Merges' : (algo === 'insertion' ? 'Shifts' : 'Swaps');
     }
   }
 }
@@ -777,6 +593,22 @@ stepBtn.addEventListener('click', () => {
 resetBtn.addEventListener('click', () => {
   resetCurrentArray();
 });
+
+if (soundToggleBtn) {
+  soundToggleBtn.addEventListener('click', () => {
+    state.soundEnabled = !state.soundEnabled;
+    if (state.soundEnabled) {
+      ensureAudioContext();
+      soundToggleBtn.textContent = '🔊 Sound: ON';
+      soundToggleBtn.classList.add('sound-on');
+      soundToggleBtn.setAttribute('aria-pressed', 'true');
+    } else {
+      soundToggleBtn.textContent = '🔇 Sound: OFF';
+      soundToggleBtn.classList.remove('sound-on');
+      soundToggleBtn.setAttribute('aria-pressed', 'false');
+    }
+  });
+}
 
 // Initialize on page load
 window.addEventListener('DOMContentLoaded', () => {

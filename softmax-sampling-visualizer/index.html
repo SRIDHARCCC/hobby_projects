@@ -191,6 +191,36 @@
                 <button class="btn-micro active" data-set-topp="1.00">P=1.00 (Off)</button>
               </div>
             </div>
+
+            <!-- Min-P Control -->
+            <div class="param-card">
+              <div class="param-header">
+                <div class="param-title">
+                  <span class="param-name">Min-P (<span class="font-mono">min_p</span>)</span>
+                  <span class="param-badge" id="minPRegimeBadge">Off (Min-P=0.00)</span>
+                </div>
+                <div class="param-val-display font-mono" id="minPValDisplay">0.00</div>
+              </div>
+              <p class="param-desc">Prunes tokens with probability below <span class="font-mono">min_p &times; max(p)</span>, scaling dynamically with the top token's confidence.</p>
+
+              <div class="slider-wrapper">
+                <input type="range" id="minPSlider" min="0.00" max="0.50" step="0.01" value="0.00" class="custom-slider slider-minp">
+                <div class="slider-ticks">
+                  <span>0.00 (Off)</span>
+                  <span>0.10</span>
+                  <span>0.25</span>
+                  <span>0.50 (Strict)</span>
+                </div>
+              </div>
+
+              <div class="param-preset-buttons">
+                <button class="btn-micro active" data-set-minp="0.00">0.00 (Off)</button>
+                <button class="btn-micro" data-set-minp="0.05">0.05</button>
+                <button class="btn-micro" data-set-minp="0.10">0.10</button>
+                <button class="btn-micro" data-set-minp="0.20">0.20</button>
+                <button class="btn-micro" data-set-minp="0.50">0.50</button>
+              </div>
+            </div>
           </div>
 
           <!-- Information Metrics Bar -->
@@ -252,6 +282,7 @@
                 <div class="legend-item"><span class="legend-dot dot-active"></span> Active / Sampleable</div>
                 <div class="legend-item"><span class="legend-dot dot-pruned-topk"></span> Cut by Top-K</div>
                 <div class="legend-item"><span class="legend-dot dot-pruned-topp"></span> Cut by Top-P (Nucleus)</div>
+                <div class="legend-item"><span class="legend-dot dot-pruned-minp"></span> Cut by Min-P</div>
               </div>
             </div>
 
@@ -275,7 +306,7 @@
                       <th>Token</th>
                       <th>Raw Logit (z)</th>
                       <th>Scaled (z/T)</th>
-                      <th>Exp e^(z/T)</th>
+                      <th>Shifted Exp e^(z/T - m)</th>
                       <th>Base Softmax</th>
                       <th>Top-K</th>
                       <th>Cumul. CDF</th>
@@ -479,6 +510,51 @@
       <!-- ==================== TAB 3: STEP-BY-STEP MATH & PIPELINE ==================== -->
       <section id="tab-math" class="tab-pane" role="tabpanel">
         
+        <div class="panel mb-4" id="liveMathTracePanel">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2>Live Numerical Calculation Trace</h2>
+              <span class="badge badge-info" id="mathTraceScenarioBadge">Scenario: capital-france | T = 1.00</span>
+            </div>
+            <div class="text-muted text-sm">Real-time values from your current Playground pipeline, comparing naive vs. Log-Sum-Exp stabilized Softmax:</div>
+          </div>
+
+          <div class="trace-summary-grid">
+            <div class="trace-stat-card">
+              <div class="metric-label">Shift Constant <span class="font-mono">m = max(z/T)</span></div>
+              <div class="metric-value font-mono" id="traceMaxScaled">0.00</div>
+            </div>
+            <div class="trace-stat-card">
+              <div class="metric-label">Denominator <span class="font-mono">sumExponentials</span></div>
+              <div class="metric-value font-mono" id="traceSumExp">1.0000</div>
+            </div>
+            <div class="trace-stat-card">
+              <div class="metric-label">Entropy Shift <span class="font-mono">rawEntropy &rarr; finalEntropy</span></div>
+              <div class="metric-value font-mono" id="traceEntropyShift">0.00 &rarr; 0.00 bits</div>
+            </div>
+          </div>
+
+          <div class="trace-overflow-alert" id="traceOverflowAlert" style="display: none;"></div>
+
+          <div class="table-responsive mt-3">
+            <table class="token-table">
+              <thead>
+                <tr>
+                  <th>Token</th>
+                  <th>Raw Logit (z)</th>
+                  <th>Scaled (z/T)</th>
+                  <th>Naive Math.exp(z/T)</th>
+                  <th>Stable exp(z/T - m)</th>
+                  <th>Base Softmax p</th>
+                </tr>
+              </thead>
+              <tbody id="mathTraceTableBody">
+                <!-- Populated dynamically via app.js -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="panel">
           <div class="panel-header">
             <div class="panel-title-group">

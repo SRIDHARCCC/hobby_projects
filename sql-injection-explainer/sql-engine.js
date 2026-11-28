@@ -171,15 +171,194 @@ class EduSQLEngine {
   }
 
   /**
+   * Parses the login WHERE clause into an Intended vs. Executed AST diff
+   */
+  parseWhereAst(username = '', password = '', mode = 'vulnerable') {
+    const safeUser = String(username);
+    const safePass = String(password);
+
+    const intended = {
+      type: 'AND',
+      operator: 'AND',
+      left: {
+        type: 'PREDICATE',
+        field: 'username',
+        op: '=',
+        value: safeUser,
+        parameterized: mode === 'secure'
+      },
+      right: {
+        type: 'PREDICATE',
+        field: 'password',
+        op: '=',
+        value: safePass,
+        parameterized: mode === 'secure'
+      }
+    };
+
+    if (mode === 'secure') {
+      return {
+        mode: 'secure',
+        isMutated: false,
+        passwordPruned: false,
+        hasInjectedOr: false,
+        injectedOrBranches: [],
+        stackedDrop: false,
+        commentMarker: null,
+        intended,
+        executed: {
+          ...intended,
+          isMutated: false
+        },
+        summary: 'Parameterized query: AST structure locked before binding inputs. No structural mutation possible.'
+      };
+    }
+
+    const stackedDrop = /;\s*DROP\s+TABLE\s+users/i.test(safeUser) || /;\s*DROP\s+TABLE\s+users/i.test(safePass);
+    const { commentedOutPart } = this._parseVulnerableAuthQuery(safeUser, safePass);
+
+    let commentMarker = null;
+    let activeUserPart = safeUser;
+    const dashIdx = safeUser.indexOf('--');
+    const blockIdx = safeUser.indexOf('/*');
+    const hashIdx = safeUser.indexOf('#');
+    const commentIndices = [
+      dashIdx !== -1 ? { idx: dashIdx, marker: '--' } : null,
+      blockIdx !== -1 ? { idx: blockIdx, marker: '/*' } : null,
+      hashIdx !== -1 ? { idx: hashIdx, marker: '#' } : null
+    ].filter(Boolean).sort((a, b) => a.idx - b.idx);
+
+    if (commentIndices.length > 0) {
+      commentMarker = commentIndices[0].marker;
+      activeUserPart = safeUser.substring(0, commentIndices[0].idx);
+    }
+
+    const passwordPruned = commentedOutPart.length > 0;
+
+    // Detect injected OR branches in active username or password
+    const injectedOrBranches = [];
+    const extractOrBranches = (str, source) => {
+      const orRegex = /'\s+OR\s+([^;#/*]+?)(?=(?:\s+OR\s+|\s+AND\s+|'?\s*$))/gi;
+      let match;
+      while ((match = orRegex.exec(str)) !== null) {
+        const expr = match[1].trim();
+        const alwaysTrue = /^('?[a-zA-Z0-9]*'?\s*=\s*'?[a-zA-Z0-9]*'|1\s*=\s*1|TRUE)$/i.test(expr);
+        injectedOrBranches.push({
+          type: 'OR_BRANCH',
+          expr,
+          alwaysTrue,
+          source
+        });
+      }
+    };
+
+    extractOrBranches(activeUserPart, 'username');
+    if (!passwordPruned) {
+      extractOrBranches(safePass, 'password');
+    }
+
+    const hasInjectedOr = injectedOrBranches.length > 0;
+    const unescapedQuote = safeUser.includes("'") || (!passwordPruned && safePass.includes("'"));
+    const isMutated = stackedDrop || passwordPruned || hasInjectedOr || unescapedQuote;
+
+    const userLiteral = activeUserPart.includes("'") ? activeUserPart.split("'")[0] : activeUserPart;
+    const executedLeft = {
+      type: 'PREDICATE',
+      field: 'username',
+      op: '=',
+      value: userLiteral,
+      parameterized: false
+    };
+
+    let executed;
+    if (stackedDrop) {
+      executed = {
+        type: 'STACKED_QUERY',
+        isMutated: true,
+        statements: [
+          {
+            type: 'SELECT_WHERE',
+            left: executedLeft,
+            right: passwordPruned ? null : intended.right
+          },
+          {
+            type: 'DROP_TABLE',
+            table: 'users'
+          }
+        ]
+      };
+    } else if (hasInjectedOr && passwordPruned) {
+      executed = {
+        type: 'OR',
+        operator: 'OR',
+        isMutated: true,
+        left: executedLeft,
+        injectedBranches: injectedOrBranches,
+        prunedRight: intended.right
+      };
+    } else if (hasInjectedOr) {
+      executed = {
+        type: 'OR',
+        operator: 'OR',
+        isMutated: true,
+        left: executedLeft,
+        injectedBranches: injectedOrBranches,
+        right: intended.right
+      };
+    } else if (passwordPruned) {
+      executed = {
+        type: 'SINGLE_PREDICATE',
+        isMutated: true,
+        left: executedLeft,
+        prunedRight: intended.right
+      };
+    } else {
+      executed = {
+        type: 'AND',
+        operator: 'AND',
+        isMutated,
+        left: executedLeft,
+        right: intended.right
+      };
+    }
+
+    const reasons = [];
+    if (stackedDrop) reasons.push('stacked DROP TABLE injected');
+    if (hasInjectedOr) reasons.push(`${injectedOrBranches.length} OR branch(es) injected`);
+    if (passwordPruned) reasons.push(`AND password pruned by '${commentMarker}'`);
+    if (reasons.length === 0 && unescapedQuote) reasons.push('unescaped single-quote broke string boundary');
+
+    const summary = reasons.length > 0
+      ? `AST Mutated: ${reasons.join('; ')}.`
+      : 'AST Intact: Executed tree matches intended query structure.';
+
+    return {
+      mode: 'vulnerable',
+      isMutated,
+      passwordPruned,
+      hasInjectedOr,
+      injectedOrBranches,
+      stackedDrop,
+      commentMarker,
+      intended,
+      executed,
+      summary
+    };
+  }
+
+  /**
    * Executes the Login Query and returns detailed step-by-step educational analysis
    */
   executeLogin(username, password, mode = 'vulnerable') {
+    const astDiff = this.parseWhereAst(username, password, mode);
+
     if (this.isTableDropped) {
       return {
         success: false,
         error: "OperationalError: no such table: users (Table was dropped by stacked query attack! Please click 'Reset DB')",
         rows: [],
         authenticatedUser: null,
+        astDiff,
         analysis: {
           technique: "Database destroyed",
           explanation: "The users table does not exist anymore. Reset database to restore data."
@@ -187,11 +366,12 @@ class EduSQLEngine {
       };
     }
 
-    if (mode === 'secure') {
-      return this._executeSecureLogin(username, password);
-    } else {
-      return this._executeVulnerableLogin(username, password);
-    }
+    const result = mode === 'secure'
+      ? this._executeSecureLogin(username, password)
+      : this._executeVulnerableLogin(username, password);
+
+    result.astDiff = astDiff;
+    return result;
   }
 
   _executeSecureLogin(username, password) {
@@ -552,6 +732,147 @@ class EduSQLEngine {
       results: results,
       isUnionLeak: false,
       explanation: `Standard search query executed. If the input contains quotes or syntax, they are directly incorporated into the database command.`
+    };
+  }
+
+  /**
+   * Simulates Boolean-Blind (SUBSTR(password, pos, 1) = 'c') and
+   * Time-Based (SLEEP(ms)) SQL injection probes against DEFAULT_USERS.
+   */
+  executeBlindCheck(payload = '', mode = 'vulnerable') {
+    const rawPayload = String(payload);
+
+    if (this.isTableDropped) {
+      return {
+        success: false,
+        mode,
+        neutralized: false,
+        probeType: 'error',
+        targetUsername: null,
+        matched: false,
+        simulatedLatencyMs: 0,
+        sleepMsRequested: 0,
+        sleepTriggered: false,
+        position: null,
+        testedChar: null,
+        oracleResponse: 'ERROR — Table `users` was dropped.',
+        error: "OperationalError: no such table: users",
+        queryExecuted: '',
+        explanation: "The users table does not exist anymore. Reset database to restore data."
+      };
+    }
+
+    const baseLatencyMs = 12;
+
+    if (mode === 'secure') {
+      const exactUser = this.users.find(u => u.username === rawPayload);
+      return {
+        success: true,
+        mode: 'secure',
+        neutralized: true,
+        probeType: 'neutralized',
+        targetUsername: exactUser ? exactUser.username : null,
+        matched: !!exactUser,
+        simulatedLatencyMs: baseLatencyMs,
+        sleepMsRequested: 0,
+        sleepTriggered: false,
+        position: null,
+        testedChar: null,
+        oracleResponse: exactUser
+          ? `TRUE — Literal user "${exactUser.username}" exists.`
+          : 'FALSE — Parameterized literal did not match any user (probe neutralized).',
+        queryExecuted: `SELECT id, username FROM users WHERE username = ?; -- Param: ${JSON.stringify(rawPayload)}`,
+        explanation: 'Parameterized query bound the entire payload as a literal username string. SUBSTR() and SLEEP() expressions were never parsed or executed as SQL.'
+      };
+    }
+
+    // Resolve target user from prefix like "admin' AND ..." or explicit "username = 'admin'", defaulting to 'admin'
+    let targetUsername = 'admin';
+    const prefixMatch = rawPayload.match(/^([a-zA-Z0-9_]+)'/);
+    const explicitUserMatch = rawPayload.match(/username\s*=\s*'([a-zA-Z0-9_]+)'/i);
+    if (prefixMatch) {
+      targetUsername = prefixMatch[1];
+    } else if (explicitUserMatch) {
+      targetUsername = explicitUserMatch[1];
+    }
+
+    const targetUser = this.users.find(u => u.username.toLowerCase() === targetUsername.toLowerCase()) || null;
+
+    // Parse Boolean-Blind probe: SUBSTR(password, pos, 1) = 'c' or SUBSTRING(password, pos, 1) = 'c'
+    const substrMatch = rawPayload.match(/SUBSTR(?:ING)?\s*\(\s*password\s*,\s*(\d+)\s*,\s*1\s*\)\s*=\s*'([^']*)'/i);
+    // Parse Time-Based probe: SLEEP(ms)
+    const sleepMatch = rawPayload.match(/SLEEP\s*\(\s*(\d+)\s*\)/i);
+
+    let position = null;
+    let testedChar = null;
+    let booleanMatched = null;
+
+    if (substrMatch) {
+      position = parseInt(substrMatch[1], 10);
+      testedChar = substrMatch[2];
+      if (targetUser && position >= 1 && position <= targetUser.password.length) {
+        booleanMatched = targetUser.password.charAt(position - 1) === testedChar;
+      } else {
+        booleanMatched = false;
+      }
+    }
+
+    const sleepMsRequested = sleepMatch ? Math.min(Math.max(parseInt(sleepMatch[1], 10), 0), 10000) : 0;
+    let sleepTriggered = false;
+    let simulatedLatencyMs = baseLatencyMs;
+
+    if (sleepMatch) {
+      // If combined with SUBSTR (e.g., IF(SUBSTR(...), SLEEP(ms), 0)), only sleep when condition is true
+      const conditionPassed = substrMatch ? booleanMatched : !!targetUser;
+      if (conditionPassed) {
+        sleepTriggered = true;
+        simulatedLatencyMs = sleepMsRequested;
+      }
+    }
+
+    let probeType = 'none';
+    if (substrMatch && sleepMatch) probeType = 'boolean+time';
+    else if (substrMatch) probeType = 'boolean';
+    else if (sleepMatch) probeType = 'time';
+
+    const matched = substrMatch
+      ? booleanMatched
+      : (sleepMatch ? sleepTriggered : !!targetUser);
+
+    let oracleResponse;
+    if (probeType === 'boolean') {
+      oracleResponse = matched
+        ? `TRUE — Character at position ${position} is '${testedChar}'!`
+        : `FALSE — Character at position ${position} is NOT '${testedChar}'.`;
+    } else if (probeType === 'time' || probeType === 'boolean+time') {
+      oracleResponse = sleepTriggered
+        ? `DELAYED (${simulatedLatencyMs} ms) — SLEEP(${sleepMsRequested}) executed! Condition TRUE.`
+        : `FAST (${simulatedLatencyMs} ms) — SLEEP skipped (condition FALSE).`;
+    } else {
+      oracleResponse = matched
+        ? `TRUE — User "${targetUser.username}" exists.`
+        : `FALSE — No matching user record.`;
+    }
+
+    const queryExecuted = `SELECT id, username FROM users WHERE username = '${rawPayload}';`;
+
+    return {
+      success: true,
+      mode: 'vulnerable',
+      neutralized: false,
+      probeType,
+      targetUsername: targetUser ? targetUser.username : targetUsername,
+      matched,
+      simulatedLatencyMs,
+      sleepMsRequested,
+      sleepTriggered,
+      position,
+      testedChar,
+      oracleResponse,
+      queryExecuted,
+      explanation: probeType === 'none'
+        ? 'No SUBSTR() or SLEEP() blind probe detected; evaluated standard username lookup.'
+        : `Vulnerable concatenation allowed ${probeType.toUpperCase()} blind probe against '${targetUser ? targetUser.username : targetUsername}'.`
     };
   }
 }

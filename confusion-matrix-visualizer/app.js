@@ -21,9 +21,13 @@
     fp: 20,
     fn: 15,
     tn: 85,
+    fBeta: 1,
     activeHighlight: null,
     activePresetId: 'balanced',
     threshold: 0.50,
+    thresholdCurveMode: 'roc',
+    thresholdSweep: [],
+    lastThresholdCounts: { tp: 82, fp: 18, fn: 18, tn: 82 },
     syntheticPopulation: null,
     isDraggingGraph: false
   };
@@ -97,9 +101,13 @@
     el.formulaRecall = document.getElementById('formulaRecall');
 
     el.cardF1 = document.getElementById('cardF1');
+    el.titleFBeta = document.getElementById('titleFBeta');
+    el.badgeFBeta = document.getElementById('badgeFBeta');
     el.valF1 = document.getElementById('valF1');
     el.decF1 = document.getElementById('decF1');
     el.formulaF1 = document.getElementById('formulaF1');
+    el.descFBeta = document.getElementById('descFBeta');
+    el.fbetaSelector = document.getElementById('fbetaSelector');
 
     el.cardAccuracy = document.getElementById('cardAccuracy');
     el.valAccuracy = document.getElementById('valAccuracy');
@@ -113,6 +121,8 @@
     el.extFNR = document.getElementById('extFNR');
     el.extMCC = document.getElementById('extMCC');
     el.extBalancedAcc = document.getElementById('extBalancedAcc');
+    el.extNPV = document.getElementById('extNPV');
+    el.extFDR = document.getElementById('extFDR');
 
     // Proportional Bar Segments
     el.barSegTP = document.getElementById('barSegTP');
@@ -136,6 +146,11 @@
     el.thresholdSlider = document.getElementById('thresholdSlider');
     el.thresholdNumeric = document.getElementById('thresholdNumeric');
     el.valThresholdDisplay = document.getElementById('valThresholdDisplay');
+    el.badgeRocAuc = document.getElementById('badgeRocAuc');
+    el.badgePrAuc = document.getElementById('badgePrAuc');
+    el.thresholdCurveTitle = document.getElementById('thresholdCurveTitle');
+    el.thresholdCurveSvg = document.getElementById('thresholdCurveSvg');
+    el.btnSyncThresholdToMatrix = document.getElementById('btnSyncThresholdToMatrix');
     el.populationSvg = document.getElementById('populationSvg');
     el.simValTP = document.getElementById('simValTP');
     el.simValFP = document.getElementById('simValFP');
@@ -274,13 +289,32 @@
       el.formulaRecall.textContent = `${tp} / (${tp} + ${fn}) = ${tp} / ${m.totals.actualPositives}`;
     }
 
-    // F1-Score
-    el.valF1.textContent = Engine.formatPercent(m.core.f1);
-    el.decF1.textContent = Engine.formatDecimal(m.core.f1);
+    // F-Beta Score (supports 0.5, 1.0, 2.0)
+    const beta = state.fBeta || 1;
+    const fBetaVal = Engine.calculateFBeta(tp, fp, fn, beta);
+    const betaLabel = beta === 1 ? '1' : beta.toFixed(1);
+    if (el.titleFBeta) el.titleFBeta.textContent = `F${betaLabel}-Score`;
+    if (el.badgeFBeta) {
+      el.badgeFBeta.textContent = beta < 1 ? 'Precision-Weighted' : (beta > 1 ? 'Recall-Weighted' : 'Harmonic Mean');
+    }
+    if (el.descFBeta) {
+      el.descFBeta.textContent = beta < 1
+        ? 'Weights Precision higher than Recall (penalizes False Positives more).'
+        : (beta > 1
+          ? 'Weights Recall higher than Precision (penalizes False Negatives more).'
+          : 'Harmonic mean of Precision and Recall. Heavily penalizes extreme trade-off imbalances.');
+    }
+    el.valF1.textContent = Engine.formatPercent(fBetaVal);
+    el.decF1.textContent = Engine.formatDecimal(fBetaVal);
     if (m.core.precision + m.core.recall > 0) {
-      el.formulaF1.textContent = `2 * (${m.core.precision.toFixed(3)} * ${m.core.recall.toFixed(3)}) / (${m.core.precision.toFixed(3)} + ${m.core.recall.toFixed(3)})`;
+      if (beta === 1) {
+        el.formulaF1.textContent = `2 * (${m.core.precision.toFixed(3)} * ${m.core.recall.toFixed(3)}) / (${m.core.precision.toFixed(3)} + ${m.core.recall.toFixed(3)})`;
+      } else {
+        const b2 = (beta * beta).toFixed(2).replace(/\.00$/, '');
+        el.formulaF1.textContent = `(1+${b2})*(${m.core.precision.toFixed(3)}*${m.core.recall.toFixed(3)}) / (${b2}*${m.core.precision.toFixed(3)}+${m.core.recall.toFixed(3)})`;
+      }
     } else {
-      el.formulaF1.textContent = '2 * TP / (2*TP + FP + FN) = 0 / 0 = 0.0%';
+      el.formulaF1.textContent = `(1+β²)*TP / ((1+β²)*TP + β²*FN + FP) = 0.0%`;
     }
 
     // Accuracy
@@ -301,6 +335,8 @@
     el.extFNR.textContent = `${Engine.formatPercent(m.extended.fnr)} (${Engine.formatDecimal(m.extended.fnr)})`;
     el.extMCC.textContent = `${Engine.formatDecimal(m.extended.mcc, 4)}`;
     el.extBalancedAcc.textContent = `${Engine.formatPercent(m.extended.balancedAccuracy)} (${Engine.formatDecimal(m.extended.balancedAccuracy)})`;
+    if (el.extNPV) el.extNPV.textContent = `${Engine.formatPercent(m.extended.npv)} (${Engine.formatDecimal(m.extended.npv)})`;
+    if (el.extFDR) el.extFDR.textContent = `${Engine.formatPercent(m.extended.fdr)} (${Engine.formatDecimal(m.extended.fdr)})`;
 
     // 6. Proportional Stacked Bar
     const pTP = m.percentages.pctTP;
@@ -318,7 +354,7 @@
 
     el.barSegFN.style.width = `${pFN}%`;
     el.barSegFN.title = `False Negatives (FN): ${fn} (${pFN.toFixed(1)}%)`;
-    el.barSegFN.querySelector('.seg-text').textContent = pFN > 6 ? `FN: ${fn} (${pFN.toFixed(1)}%)` : (pFN > 3 ? `${fp}` : '');
+    el.barSegFN.querySelector('.seg-text').textContent = pFN > 6 ? `FN: ${fn} (${pFN.toFixed(1)}%)` : (pFN > 3 ? `${fn}` : '');
 
     el.barSegTN.style.width = `${pTN}%`;
     el.barSegTN.title = `True Negatives (TN): ${tn} (${pTN.toFixed(1)}%)`;
@@ -717,6 +753,12 @@
    */
   function setupThresholdSimulator() {
     state.syntheticPopulation = Engine.createSyntheticPopulation(100, 100, 0.35);
+    state.thresholdSweep = Engine.computeThresholdSweep(state.syntheticPopulation, 100);
+
+    const rocAuc = Engine.computeCurveAUC(state.thresholdSweep.map(pt => ({ x: pt.fpr, y: pt.tpr })));
+    const prAuc = Engine.computeCurveAUC(state.thresholdSweep.map(pt => ({ x: pt.recall, y: pt.precision })));
+    if (el.badgeRocAuc) el.badgeRocAuc.textContent = `ROC-AUC: ${Engine.formatDecimal(rocAuc, 4)}`;
+    if (el.badgePrAuc) el.badgePrAuc.textContent = `PR-AUC: ${Engine.formatDecimal(prAuc, 4)}`;
 
     function updateThreshold(val) {
       state.threshold = Number(val);
@@ -725,6 +767,8 @@
       el.valThresholdDisplay.textContent = state.threshold.toFixed(2);
 
       const res = Engine.evaluateThreshold(state.syntheticPopulation, state.threshold);
+      state.lastThresholdCounts = res.counts;
+
       el.simValTP.textContent = res.counts.tp;
       el.simValFP.textContent = res.counts.fp;
       el.simValFN.textContent = res.counts.fn;
@@ -739,6 +783,7 @@
       el.simValF1.textContent = Engine.formatPercent(res.metrics.core.f1);
 
       renderPopulationSvg();
+      renderThresholdCurveSvg(res);
     }
 
     el.thresholdSlider.addEventListener('input', (e) => {
@@ -751,7 +796,187 @@
       });
     });
 
+    document.querySelectorAll('.curve-toggle-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.thresholdCurveMode = btn.dataset.curve === 'pr' ? 'pr' : 'roc';
+        document.querySelectorAll('.curve-toggle-btn').forEach(b => {
+          b.classList.toggle('active', b === btn);
+        });
+        if (el.thresholdCurveTitle) {
+          el.thresholdCurveTitle.textContent = state.thresholdCurveMode === 'roc'
+            ? 'ROC Curve (FPR vs TPR)'
+            : 'PR Curve (Recall vs Precision)';
+        }
+        renderThresholdCurveSvg();
+      });
+    });
+
+    if (el.btnSyncThresholdToMatrix) {
+      el.btnSyncThresholdToMatrix.addEventListener('click', () => {
+        if (!state.lastThresholdCounts) return;
+        state.tp = state.lastThresholdCounts.tp;
+        state.fp = state.lastThresholdCounts.fp;
+        state.fn = state.lastThresholdCounts.fn;
+        state.tn = state.lastThresholdCounts.tn;
+        state.activePresetId = null;
+        document.querySelectorAll('.chip-btn').forEach(b => b.classList.remove('active'));
+
+        document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'tab-matrix'));
+        document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-matrix'));
+
+        render();
+
+        const origText = el.btnSyncThresholdToMatrix.textContent;
+        el.btnSyncThresholdToMatrix.textContent = '✓ Synced to Main Playground!';
+        setTimeout(() => {
+          el.btnSyncThresholdToMatrix.textContent = origText;
+        }, 1800);
+      });
+    }
+
     updateThreshold(0.50);
+  }
+
+  /**
+   * Render ROC (FPR vs TPR) or PR (Recall vs Precision) Curve SVG synced with thresholdSlider
+   */
+  function renderThresholdCurveSvg(currentEval) {
+    const svg = el.thresholdCurveSvg;
+    if (!svg) return;
+    svg.innerHTML = '';
+
+    const originX = 52;
+    const originY = 270;
+    const plotW = 380;
+    const plotH = 245;
+    const ns = 'http://www.w3.org/2000/svg';
+
+    const makeEl = (tag, attrs, text) => {
+      const node = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) {
+        node.setAttribute(k, v);
+      }
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+
+    // Plot Box
+    svg.appendChild(makeEl('rect', {
+      x: originX, y: originY - plotH, width: plotW, height: plotH,
+      fill: '#ffffff', stroke: '#dc2626', 'stroke-width': '1.5'
+    }));
+
+    // Grid & Ticks
+    for (let i = 0; i <= 5; i++) {
+      const frac = i / 5;
+      const gx = originX + frac * plotW;
+      const gy = originY - frac * plotH;
+
+      if (i > 0 && i < 5) {
+        svg.appendChild(makeEl('line', {
+          x1: gx, y1: originY - plotH, x2: gx, y2: originY,
+          stroke: '#f0f0f0', 'stroke-width': '1'
+        }));
+        svg.appendChild(makeEl('line', {
+          x1: originX, y1: gy, x2: originX + plotW, y2: gy,
+          stroke: '#f0f0f0', 'stroke-width': '1'
+        }));
+      }
+
+      svg.appendChild(makeEl('text', {
+        x: gx, y: originY + 15, 'text-anchor': 'middle',
+        'font-family': "'Fira Code', monospace", 'font-size': '10', fill: '#000'
+      }, frac.toFixed(1)));
+
+      svg.appendChild(makeEl('text', {
+        x: originX - 8, y: gy + 3, 'text-anchor': 'end',
+        'font-family': "'Fira Code', monospace", 'font-size': '10', fill: '#000'
+      }, frac.toFixed(1)));
+    }
+
+    const isRoc = state.thresholdCurveMode === 'roc';
+    const sweep = state.thresholdSweep || [];
+
+    // Reference baseline
+    if (isRoc) {
+      svg.appendChild(makeEl('line', {
+        x1: originX, y1: originY, x2: originX + plotW, y2: originY - plotH,
+        stroke: '#999999', 'stroke-width': '1', 'stroke-dasharray': '4,4'
+      }));
+    } else {
+      const pop = state.syntheticPopulation || [];
+      const posCount = pop.filter(s => s.actual === 1).length;
+      const prevalence = pop.length > 0 ? posCount / pop.length : 0.5;
+      const baseY = originY - prevalence * plotH;
+      svg.appendChild(makeEl('line', {
+        x1: originX, y1: baseY, x2: originX + plotW, y2: baseY,
+        stroke: '#999999', 'stroke-width': '1', 'stroke-dasharray': '4,4'
+      }));
+    }
+
+    // Curve Path
+    if (sweep.length > 0) {
+      const pts = sweep.map(pt => ({
+        x: isRoc ? pt.fpr : pt.recall,
+        y: isRoc ? pt.tpr : pt.precision
+      })).sort((a, b) => (a.x - b.x) || (a.y - b.y));
+
+      let d = '';
+      pts.forEach((p, idx) => {
+        const sx = originX + Math.min(1, Math.max(0, p.x)) * plotW;
+        const sy = originY - Math.min(1, Math.max(0, p.y)) * plotH;
+        d += `${idx === 0 ? 'M' : 'L'} ${sx.toFixed(1)} ${sy.toFixed(1)} `;
+      });
+
+      svg.appendChild(makeEl('path', {
+        d: d.trim(), fill: 'none', stroke: '#dc2626', 'stroke-width': '2.5'
+      }));
+    }
+
+    // Current Operating Point synced with thresholdSlider
+    const evalRes = currentEval || Engine.evaluateThreshold(state.syntheticPopulation || [], state.threshold);
+    const { tp, fp } = evalRes.counts;
+    const curXVal = isRoc ? evalRes.metrics.extended.fpr : evalRes.metrics.core.recall;
+    const curYVal = isRoc ? evalRes.metrics.core.recall : ((tp + fp) > 0 ? evalRes.metrics.core.precision : 1.0);
+
+    const cx = originX + Math.min(1, Math.max(0, curXVal)) * plotW;
+    const cy = originY - Math.min(1, Math.max(0, curYVal)) * plotH;
+
+    svg.appendChild(makeEl('line', {
+      x1: cx, y1: originY - plotH, x2: cx, y2: originY,
+      stroke: '#dc2626', 'stroke-width': '1', 'stroke-dasharray': '3,3'
+    }));
+    svg.appendChild(makeEl('line', {
+      x1: originX, y1: cy, x2: originX + plotW, y2: cy,
+      stroke: '#dc2626', 'stroke-width': '1', 'stroke-dasharray': '3,3'
+    }));
+    svg.appendChild(makeEl('circle', {
+      cx: cx.toFixed(1), cy: cy.toFixed(1), r: '6',
+      fill: '#000000', stroke: '#dc2626', 'stroke-width': '2.5'
+    }));
+
+    const labelX = cx > originX + plotW * 0.62 ? cx - 10 : cx + 10;
+    const labelAnchor = cx > originX + plotW * 0.62 ? 'end' : 'start';
+    const labelY = cy < (originY - plotH + 25) ? cy + 16 : cy - 10;
+    const coordText = isRoc
+      ? `FPR: ${curXVal.toFixed(2)}, TPR: ${curYVal.toFixed(2)}`
+      : `R: ${curXVal.toFixed(2)}, P: ${curYVal.toFixed(2)}`;
+
+    svg.appendChild(makeEl('text', {
+      x: labelX.toFixed(1), y: labelY.toFixed(1), 'text-anchor': labelAnchor,
+      'font-family': "'Fira Code', monospace", 'font-size': '10.5', 'font-weight': '700', fill: '#000'
+    }, coordText));
+
+    // Axis Titles
+    svg.appendChild(makeEl('text', {
+      x: originX + plotW / 2, y: 306, 'text-anchor': 'middle',
+      'font-size': '11.5', 'font-weight': '700', fill: '#000'
+    }, isRoc ? 'False Positive Rate (FPR)' : 'Recall (TPR)'));
+
+    svg.appendChild(makeEl('text', {
+      x: -(originY - plotH / 2), y: 15, transform: 'rotate(-90)', 'text-anchor': 'middle',
+      'font-size': '11.5', 'font-weight': '700', fill: '#000'
+    }, isRoc ? 'True Positive Rate (TPR)' : 'Precision (PPV)'));
   }
 
   /**
@@ -1100,11 +1325,26 @@
 
         if (tabId === 'tab-threshold') {
           renderPopulationSvg();
+          renderThresholdCurveSvg();
         } else if (tabId === 'tab-sets') {
           renderCircleDiagram();
         }
       });
     });
+
+    // F-Beta Selector Buttons (prevent card click-to-highlight toggle)
+    if (el.fbetaSelector) {
+      el.fbetaSelector.querySelectorAll('.fbeta-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.fBeta = parseFloat(btn.dataset.beta) || 1;
+          el.fbetaSelector.querySelectorAll('.fbeta-btn').forEach(b => {
+            b.classList.toggle('active', b === btn);
+          });
+          render();
+        });
+      });
+    }
 
     // Metric Cards Click-to-Highlight
     [el.cardPrecision, el.cardRecall, el.cardF1, el.cardAccuracy].forEach(card => {

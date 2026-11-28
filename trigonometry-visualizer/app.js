@@ -10,12 +10,21 @@
   // Application State
   const state = {
     angleDeg: 90, // Default to 90° to directly highlight user's core request
+    angleUnit: 'deg', // 'deg' | 'rad'
     isPlaying: false,
     animationSpeed: 1.0,
     animFrameId: null,
     isDraggingCircle: false,
+    isDraggingWave: false,
     activeTab: 'tab-explorer',
     activeCurves: new Set(['sin', 'cos', 'tan']),
+    waveTransform: {
+      enabled: false,
+      fn: 'sin',
+      amp: 1,
+      freq: 1,
+      phaseDeg: 0
+    },
     projections: {
       triangle: true,
       sinCos: true,
@@ -44,11 +53,24 @@
     DOM.btnStepPrev = document.getElementById('btnStepPrev');
     DOM.btnStepNext = document.getElementById('btnStepNext');
     DOM.speedChips = document.querySelectorAll('.speed-chip');
+    DOM.unitChips = document.querySelectorAll('.unit-chip');
     DOM.angleChips = document.querySelectorAll('.angle-chip');
     DOM.quickTeachBtns = document.querySelectorAll('.quick-teach-btn');
 
     DOM.circleCanvas = document.getElementById('circleCanvas');
     DOM.waveCanvas = document.getElementById('waveCanvas');
+
+    // Wave Transform Elements
+    DOM.waveTransformBar = document.getElementById('waveTransformBar');
+    DOM.waveTransformFormula = document.getElementById('waveTransformFormula');
+    DOM.waveFnChips = document.querySelectorAll('.wave-fn-chip');
+    DOM.sliderWaveAmp = document.getElementById('sliderWaveAmp');
+    DOM.sliderWaveFreq = document.getElementById('sliderWaveFreq');
+    DOM.sliderWavePhase = document.getElementById('sliderWavePhase');
+    DOM.valWaveAmp = document.getElementById('valWaveAmp');
+    DOM.valWaveFreq = document.getElementById('valWaveFreq');
+    DOM.valWavePhase = document.getElementById('valWavePhase');
+    DOM.btnResetWaveTransform = document.getElementById('btnResetWaveTransform');
 
     DOM.chkTriangle = document.getElementById('chkTriangle');
     DOM.chkSinCos = document.getElementById('chkSinCos');
@@ -148,6 +170,9 @@
 
     // 4. Angle Sweep Arc & Sector Fill
     drawAngleArc(ctx, cx, cy, R, rad, state.angleDeg);
+
+    // 4b. Reference Angle (θ_ref) Shading in Q2-Q4
+    drawReferenceAngle(ctx, cx, cy, R, rad, calc.deg, calc.quadrantInfo);
 
     // 5. Inscribed Right Triangle
     if (state.projections.triangle) {
@@ -311,7 +336,70 @@
     ctx.fillStyle = '#38bdf8';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${Math.round(deg)}°`, lx, ly);
+    const arcLabel = state.angleUnit === 'rad' ? `${rad.toFixed(2)} rad` : `${Math.round(deg)}°`;
+    ctx.fillText(arcLabel, lx, ly);
+
+    ctx.restore();
+  }
+
+  function drawReferenceAngle(ctx, cx, cy, R, rad, deg, qInfo) {
+    if (!qInfo || (qInfo.quadrant !== 'II' && qInfo.quadrant !== 'III' && qInfo.quadrant !== 'IV')) {
+      return;
+    }
+
+    const refRadius = Math.min(R * 0.42, 68);
+    let refDeg = 0;
+    let axisCanvasAngle = 0;
+    let rayCanvasAngle = -rad;
+    let anticlockwise = false;
+    let midCanvasAngle = 0;
+
+    if (qInfo.quadrant === 'II') {
+      refDeg = 180 - deg;
+      axisCanvasAngle = -Math.PI;
+      anticlockwise = false;
+      midCanvasAngle = (-Math.PI + rayCanvasAngle) / 2;
+    } else if (qInfo.quadrant === 'III') {
+      refDeg = deg - 180;
+      axisCanvasAngle = -Math.PI;
+      anticlockwise = true;
+      midCanvasAngle = (-Math.PI + rayCanvasAngle) / 2;
+    } else {
+      refDeg = 360 - deg;
+      axisCanvasAngle = 0;
+      rayCanvasAngle = 2 * Math.PI - rad;
+      anticlockwise = false;
+      midCanvasAngle = rayCanvasAngle / 2;
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, refRadius, axisCanvasAngle, rayCanvasAngle, anticlockwise);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(168, 85, 247, 0.16)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, refRadius, axisCanvasAngle, rayCanvasAngle, anticlockwise);
+    ctx.strokeStyle = '#a855f7';
+    ctx.lineWidth = 1.75;
+    ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const labelRadius = refRadius + 16;
+    const lx = cx + Math.cos(midCanvasAngle) * labelRadius;
+    const ly = cy + Math.sin(midCanvasAngle) * labelRadius;
+    const refText = state.angleUnit === 'rad'
+      ? `θ_ref=${TrigEngine.degToRad(refDeg).toFixed(2)}`
+      : `θ_ref=${Math.round(refDeg)}°`;
+
+    ctx.font = '600 10px "Fira Code", monospace';
+    ctx.fillStyle = '#c084fc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(refText, lx, ly);
 
     ctx.restore();
   }
@@ -341,43 +429,54 @@
     ctx.lineTo(px, cy + signY * squareSize);
     ctx.stroke();
 
-    // 1. Adjacent Base: Cosine (Electric Sky Blue)
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(px, cy);
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 3.5;
-    ctx.stroke();
+    if (state.projections.sinCos) {
+      // 1. Adjacent Base: Cosine (Electric Sky Blue)
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(px, cy);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
 
-    // 2. Opposite Vertical Height: Sine (Emerald Green)
-    ctx.beginPath();
-    ctx.moveTo(px, cy);
-    ctx.lineTo(px, py);
-    ctx.strokeStyle = '#10b981';
-    ctx.lineWidth = 3.5;
-    ctx.stroke();
+      // 2. Opposite Vertical Height: Sine (Emerald Green)
+      ctx.beginPath();
+      ctx.moveTo(px, cy);
+      ctx.lineTo(px, py);
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
 
-    // Side text labels
-    ctx.font = '600 11px "Fira Code", monospace';
+      // Side text labels
+      ctx.font = '600 11px "Fira Code", monospace';
 
-    // Cosine label along base
-    const midBaseX = (cx + px) / 2;
-    ctx.fillStyle = '#38bdf8';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = calc.unitPoint.y >= 0 ? 'top' : 'bottom';
-    const cosOffset = calc.unitPoint.y >= 0 ? 6 : -6;
-    if (Math.abs(calc.unitPoint.x) > 0.12) {
-      ctx.fillText(`cos = ${calc.functions.cos.text}`, midBaseX, cy + cosOffset);
-    }
+      // Cosine label along base
+      const midBaseX = (cx + px) / 2;
+      ctx.fillStyle = '#38bdf8';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = calc.unitPoint.y >= 0 ? 'top' : 'bottom';
+      const cosOffset = calc.unitPoint.y >= 0 ? 6 : -6;
+      if (Math.abs(calc.unitPoint.x) > 0.12) {
+        ctx.fillText(`cos = ${calc.functions.cos.text}`, midBaseX, cy + cosOffset);
+      }
 
-    // Sine label along vertical height
-    const midHeightY = (cy + py) / 2;
-    ctx.fillStyle = '#10b981';
-    ctx.textAlign = calc.unitPoint.x >= 0 ? 'left' : 'right';
-    ctx.textBaseline = 'middle';
-    const sinOffset = calc.unitPoint.x >= 0 ? 8 : -8;
-    if (Math.abs(calc.unitPoint.y) > 0.12) {
-      ctx.fillText(`sin = ${calc.functions.sin.text}`, px + sinOffset, midHeightY);
+      // Sine label along vertical height
+      const midHeightY = (cy + py) / 2;
+      ctx.fillStyle = '#10b981';
+      ctx.textAlign = calc.unitPoint.x >= 0 ? 'left' : 'right';
+      ctx.textBaseline = 'middle';
+      const sinOffset = calc.unitPoint.x >= 0 ? 8 : -8;
+      if (Math.abs(calc.unitPoint.y) > 0.12) {
+        ctx.fillText(`sin = ${calc.functions.sin.text}`, px + sinOffset, midHeightY);
+      }
+    } else {
+      // Neutral triangle legs when Sine & Cosine projection overlay is disabled
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(px, cy);
+      ctx.lineTo(px, py);
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -571,6 +670,11 @@
       plotCurve(ctx, curveName, degToX, valToY, yCenter, padTop, plotH);
     });
 
+    // 3b. Plot Transformed Wave & Unit Reference Curve when Wave Transform is open
+    if (state.waveTransform.enabled) {
+      plotTransformedWave(ctx, degToX, valToY);
+    }
+
     // 4. Current Angle Vertical Tracker & Pulsing Tracer Dots
     drawWaveTracker(ctx, state.angleDeg, degToX, valToY, padTop, plotH);
   }
@@ -715,6 +819,41 @@
     ctx.restore();
   }
 
+  function plotTransformedWave(ctx, degToX, valToY) {
+    const { fn, amp, freq, phaseDeg } = state.waveTransform;
+
+    // 1. Unit reference curve (A=1, B=1, C=0) as a dashed guide
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+    ctx.lineWidth = 1.75;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    for (let deg = 0; deg <= 360; deg += 0.5) {
+      const val = TrigEngine.evaluateWave(deg, { fn, amp: 1, freq: 1, phaseDeg: 0 });
+      const x = degToX(deg);
+      const y = valToY(val);
+      if (deg === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Transformed curve A * f(B * theta + C)
+    ctx.save();
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 2.75;
+    ctx.beginPath();
+    for (let deg = 0; deg <= 360; deg += 0.5) {
+      const val = TrigEngine.evaluateWave(deg, { fn, amp, freq, phaseDeg });
+      const x = degToX(deg);
+      const y = valToY(val);
+      if (deg === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawWaveTracker(ctx, currentDeg, degToX, valToY, padTop, plotH) {
     const curX = degToX(currentDeg);
 
@@ -755,6 +894,27 @@
       }
     });
 
+    // Tracer dot for transformed wave when active
+    if (state.waveTransform.enabled) {
+      const tVal = TrigEngine.evaluateWave(currentDeg, state.waveTransform);
+      if (Math.abs(tVal) <= 3.3) {
+        const curY = valToY(tVal);
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
+        ctx.beginPath();
+        ctx.arc(curX, curY, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(curX, curY, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+
     ctx.restore();
   }
 
@@ -765,9 +925,14 @@
   function updateUI() {
     const calc = TrigEngine.calculate(state.angleDeg);
 
-    // Update Header & Toolbar Angle Displays
-    DOM.displayAngleDeg.textContent = `${Math.round(state.angleDeg)}°`;
-    DOM.displayAngleRad.textContent = calc.radDisplay;
+    // Update Header & Toolbar Angle Displays (honoring DEG | RAD toggle)
+    if (state.angleUnit === 'rad') {
+      DOM.displayAngleDeg.textContent = `${calc.rad.toFixed(3)} rad`;
+      DOM.displayAngleRad.textContent = `${Math.round(state.angleDeg)}° (${calc.radDisplay})`;
+    } else {
+      DOM.displayAngleDeg.textContent = `${Math.round(state.angleDeg)}°`;
+      DOM.displayAngleRad.textContent = calc.radDisplay;
+    }
     DOM.displayQuadrant.textContent = calc.quadrantInfo.label;
     DOM.angleSlider.value = Math.round(state.angleDeg);
 
@@ -934,6 +1099,72 @@
       });
     });
 
+    // Primary DEG | RAD Toggle
+    DOM.unitChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        DOM.unitChips.forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        state.angleUnit = chip.getAttribute('data-unit') || 'deg';
+        updateUI();
+      });
+    });
+
+    // Wave Transform Collapsible Bar & Controls
+    if (DOM.waveTransformBar) {
+      DOM.waveTransformBar.addEventListener('toggle', () => {
+        state.waveTransform.enabled = DOM.waveTransformBar.open;
+        renderWaveGraph();
+      });
+    }
+
+    DOM.waveFnChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        DOM.waveFnChips.forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        state.waveTransform.fn = chip.getAttribute('data-fn') || 'sin';
+        updateWaveTransformUI();
+      });
+    });
+
+    if (DOM.sliderWaveAmp) {
+      DOM.sliderWaveAmp.addEventListener('input', e => {
+        state.waveTransform.amp = parseFloat(e.target.value);
+        updateWaveTransformUI();
+      });
+    }
+
+    if (DOM.sliderWaveFreq) {
+      DOM.sliderWaveFreq.addEventListener('input', e => {
+        state.waveTransform.freq = parseFloat(e.target.value);
+        updateWaveTransformUI();
+      });
+    }
+
+    if (DOM.sliderWavePhase) {
+      DOM.sliderWavePhase.addEventListener('input', e => {
+        state.waveTransform.phaseDeg = parseFloat(e.target.value);
+        updateWaveTransformUI();
+      });
+    }
+
+    if (DOM.btnResetWaveTransform) {
+      DOM.btnResetWaveTransform.addEventListener('click', () => {
+        state.waveTransform.fn = 'sin';
+        state.waveTransform.amp = 1;
+        state.waveTransform.freq = 1;
+        state.waveTransform.phaseDeg = 0;
+
+        DOM.waveFnChips.forEach(c => {
+          c.classList.toggle('active', c.getAttribute('data-fn') === 'sin');
+        });
+        if (DOM.sliderWaveAmp) DOM.sliderWaveAmp.value = '1';
+        if (DOM.sliderWaveFreq) DOM.sliderWaveFreq.value = '1';
+        if (DOM.sliderWavePhase) DOM.sliderWavePhase.value = '0';
+
+        updateWaveTransformUI();
+      });
+    }
+
     // Benchmark Angle Preset Chips
     DOM.angleChips.forEach(chip => {
       chip.addEventListener('click', () => {
@@ -999,8 +1230,34 @@
       });
     });
 
-    // Canvas Dragging on Unit Circle
+    // Canvas Dragging on Unit Circle & Wave Scrubbing
     setupCanvasInteractions();
+    setupWaveCanvasInteractions();
+    setupKeyboardShortcuts();
+
+    // Quiz Listeners (attached once to avoid duplicates on reset)
+    if (DOM.quizCardsList) {
+      DOM.quizCardsList.addEventListener('click', e => {
+        const btn = e.target.closest('.quiz-option-btn');
+        if (btn && !btn.disabled) {
+          const qid = parseInt(btn.getAttribute('data-qid'), 10);
+          const optIdx = parseInt(btn.getAttribute('data-opt'), 10);
+          handleQuizAnswer(qid, optIdx);
+        }
+
+        const jumpBtn = e.target.closest('.quiz-visual-jump-btn');
+        if (jumpBtn) {
+          const angle = parseFloat(jumpBtn.getAttribute('data-angle'));
+          const tabExplorerBtn = document.querySelector('[data-tab="tab-explorer"]');
+          if (tabExplorerBtn) tabExplorerBtn.click();
+          setAngle(angle);
+        }
+      });
+    }
+
+    if (DOM.btnResetQuiz) {
+      DOM.btnResetQuiz.addEventListener('click', initQuiz);
+    }
 
     // Window Resize Handling
     window.addEventListener('resize', () => {
@@ -1059,6 +1316,88 @@
 
     canvas.addEventListener('pointercancel', () => {
       state.isDraggingCircle = false;
+    });
+  }
+
+  function updateWaveTransformUI() {
+    const { fn, amp, freq, phaseDeg } = state.waveTransform;
+    if (DOM.valWaveAmp) DOM.valWaveAmp.textContent = amp.toFixed(1);
+    if (DOM.valWaveFreq) DOM.valWaveFreq.textContent = freq.toFixed(1);
+    if (DOM.valWavePhase) DOM.valWavePhase.textContent = `${phaseDeg >= 0 ? '+' : ''}${phaseDeg}°`;
+    if (DOM.waveTransformFormula) {
+      const sign = phaseDeg >= 0 ? '+' : '-';
+      DOM.waveTransformFormula.textContent = `y = ${amp.toFixed(1)}·${fn}(${freq.toFixed(1)}θ ${sign} ${Math.abs(phaseDeg)}°)`;
+    }
+    renderWaveGraph();
+  }
+
+  // Bidirectional Pointer Scrubbing on Wave Graph (#waveCanvas)
+  function setupWaveCanvasInteractions() {
+    const canvas = DOM.waveCanvas;
+    if (!canvas) return;
+
+    function handleWavePointer(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const padLeft = 45;
+      const padRight = 30;
+      const plotW = rect.width - padLeft - padRight;
+      if (plotW <= 0) return;
+
+      const ratio = Math.max(0, Math.min(1, (x - padLeft) / plotW));
+      const deg = ratio * 360;
+      setAngle(deg);
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+      if (state.isPlaying) togglePlay();
+      state.isDraggingWave = true;
+      canvas.setPointerCapture(e.pointerId);
+      handleWavePointer(e);
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      if (state.isDraggingWave) {
+        handleWavePointer(e);
+      }
+    });
+
+    canvas.addEventListener('pointerup', e => {
+      state.isDraggingWave = false;
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    });
+
+    canvas.addEventListener('pointercancel', () => {
+      state.isDraggingWave = false;
+    });
+  }
+
+  // Keyboard Stepping & Playback Shortcuts
+  function setupKeyboardShortcuts() {
+    document.addEventListener('keydown', e => {
+      const target = e.target;
+      const tag = target && target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (target && target.isContentEditable)) {
+        return;
+      }
+
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (state.isPlaying) togglePlay();
+        setAngle(state.angleDeg - (e.shiftKey ? 15 : 1));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (state.isPlaying) togglePlay();
+        setAngle(state.angleDeg + (e.shiftKey ? 15 : 1));
+      } else if (e.code === 'Space' || e.key === ' ') {
+        if (tag === 'BUTTON') return;
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === 'r' || e.key === 'R' || e.key === 'Home') {
+        e.preventDefault();
+        if (state.isPlaying) togglePlay();
+        setAngle(0);
+      }
     });
   }
 
@@ -1156,26 +1495,6 @@
 
       DOM.quizCardsList.appendChild(card);
     });
-
-    // Attach Quiz Option Click Listeners
-    DOM.quizCardsList.addEventListener('click', e => {
-      const btn = e.target.closest('.quiz-option-btn');
-      if (btn && !btn.disabled) {
-        const qid = parseInt(btn.getAttribute('data-qid'), 10);
-        const optIdx = parseInt(btn.getAttribute('data-opt'), 10);
-        handleQuizAnswer(qid, optIdx);
-      }
-
-      const jumpBtn = e.target.closest('.quiz-visual-jump-btn');
-      if (jumpBtn) {
-        const angle = parseFloat(jumpBtn.getAttribute('data-angle'));
-        const tabExplorerBtn = document.querySelector('[data-tab="tab-explorer"]');
-        if (tabExplorerBtn) tabExplorerBtn.click();
-        setAngle(angle);
-      }
-    });
-
-    DOM.btnResetQuiz.addEventListener('click', initQuiz);
   }
 
   function handleQuizAnswer(qid, selectedIdx) {

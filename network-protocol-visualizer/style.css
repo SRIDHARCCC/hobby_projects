@@ -520,3 +520,103 @@ input[type=range] {
     grid-template-columns: 1fr;
   }
 }
+
+/* Hop Controls & Timing Waterfall */
+.hop-controls-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.control-group label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.control-select {
+  background: var(--bg-input);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  font-size: 0.8rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.control-select:focus {
+  outline: none;
+  border-color: var(--border-focus);
+}
+
+.waterfall-container {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.waterfall-row {
+  display: grid;
+  grid-template-columns: 92px 1fr 56px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+}
+
+.waterfall-label {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.waterfall-track {
+  position: relative;
+  height: 12px;
+  background: var(--bg-input);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.waterfall-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--radius-full);
+  min-width: 2px;
+  transition: width 0.25s ease, left 0.25s ease;
+}
+
+.wf-dns { background: var(--color-purple); }
+.wf-tcp { background: var(--color-warning); }
+.wf-tls { background: var(--color-primary); }
+.wf-ttfb { background: var(--color-accent); }
+.wf-dl { background: var(--color-success); }
+
+.waterfall-ms {
+  text-align: right;
+  font-family: var(--font-mono);
+  color: var(--text-main);
+}
+
+.waterfall-footer {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  border-top: 1px solid var(--border-color);
+  padding-top: 6px;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+}

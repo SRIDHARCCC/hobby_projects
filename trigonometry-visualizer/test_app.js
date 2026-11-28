@@ -129,6 +129,18 @@ assert(!!tan90Topic, 'Topic "Why is tan(90°) Infinity / Undefined?" present');
 
 assert(Array.isArray(TrigEngine.QUIZ_QUESTIONS) && TrigEngine.QUIZ_QUESTIONS.length >= 5, 'Quiz questions populated (at least 5 questions)');
 
+// Test 6. Wave Transform Evaluation (evaluateWave)
+console.log('\n[Phase 6] Verifying Wave Transform Evaluation (evaluateWave):');
+assert(Math.abs(TrigEngine.evaluateWave(90) - 1) < 1e-9, 'evaluateWave(90) defaults to sin(90°) === 1');
+assert(TrigEngine.evaluateWave(0) === 0, 'evaluateWave(0) defaults to sin(0°) === 0');
+assert(Math.abs(TrigEngine.evaluateWave(0, { fn: 'cos' }) - 1) < 1e-9, 'evaluateWave(0, { fn: "cos" }) === 1');
+assert(TrigEngine.evaluateWave(90, { fn: 'cos' }) === 0, 'evaluateWave(90, { fn: "cos" }) === 0');
+assert(Math.abs(TrigEngine.evaluateWave(90, { fn: 'sin', amp: 2.5 }) - 2.5) < 1e-9, 'Amplitude scaling: 2.5 * sin(90°) === 2.5');
+assert(Math.abs(TrigEngine.evaluateWave(180, { fn: 'cos', amp: -2 }) - 2) < 1e-9, 'Negative amplitude: -2 * cos(180°) === 2');
+assert(Math.abs(TrigEngine.evaluateWave(45, { fn: 'sin', freq: 2 }) - 1) < 1e-9, 'Frequency scaling: sin(2 * 45°) === 1');
+assert(Math.abs(TrigEngine.evaluateWave(0, { fn: 'sin', phaseDeg: 90 }) - 1) < 1e-9, 'Phase shift: sin(0° + 90°) === 1');
+assert(Math.abs(TrigEngine.evaluateWave(15, { fn: 'sin', amp: 3, freq: 2, phaseDeg: 60 }) - 3) < 1e-9, 'Combined A*f(B*theta + C): 3 * sin(2 * 15° + 60°) === 3');
+
 if (!allPassed) {
   console.error('\n❌ Verification suite FAILED!');
   process.exit(1);

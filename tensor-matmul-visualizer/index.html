@@ -120,6 +120,7 @@
               </div>
               <p id="errorAlertMessage" class="banner-desc">Columns of A must equal Rows of B.</p>
               <div class="error-callout-box" id="errorCalloutCode"></div>
+              <button id="errorFixTransposeBtn" class="btn btn-primary btn-xs hidden" style="margin-top: 0.65rem;">Fix with B.T</button>
             </div>
           </div>
 
@@ -162,6 +163,7 @@
               <div class="matrix-label">
                 <span class="mat-name mat-name-a">Matrix A</span>
                 <span class="mat-dim" id="labelDimA">(2 &times; 3)</span>
+                <button id="transpose2DABtn" class="btn btn-secondary btn-xs transpose-btn" title="Transpose Matrix A (A.T)">.T</button>
               </div>
               <div class="matrix-table-wrapper wrapper-a">
                 <div id="matrix2DATable" class="matrix-table"></div>
@@ -179,6 +181,7 @@
               <div class="matrix-label">
                 <span class="mat-name mat-name-b">Matrix B</span>
                 <span class="mat-dim" id="labelDimB">(3 &times; 2)</span>
+                <button id="transpose2DBBtn" class="btn btn-secondary btn-xs transpose-btn" title="Transpose Matrix B (B.T)">.T</button>
               </div>
               <div class="matrix-table-wrapper wrapper-b">
                 <div id="matrix2DBTable" class="matrix-table"></div>
@@ -348,6 +351,7 @@
             <div class="shape-card shape-card-a">
               <div class="shape-card-header">
                 <span class="shape-label-badge badge-a">Tensor A Shape</span>
+                <button id="transposeSandboxABtn" class="btn btn-secondary btn-xs transpose-btn" title="Transpose Tensor A (swap last 2 dims)">.T</button>
               </div>
               <div class="input-with-icon">
                 <span class="input-affix">(</span>
@@ -364,6 +368,7 @@
             <div class="shape-card shape-card-b">
               <div class="shape-card-header">
                 <span class="shape-label-badge badge-b">Tensor B Shape</span>
+                <button id="transposeSandboxBBtn" class="btn btn-secondary btn-xs transpose-btn" title="Transpose Tensor B (swap last 2 dims)">.T</button>
               </div>
               <div class="input-with-icon">
                 <span class="input-affix">(</span>
@@ -398,10 +403,14 @@
             <div id="sandboxAlignmentStrip" class="alignment-strip"></div>
           </div>
 
+          <!-- Complexity & Einsum Bar -->
+          <div id="sandboxComplexityBar" class="complexity-einsum-bar mt-4"></div>
+
           <div class="validation-banner mt-4" id="sandboxBanner">
             <div class="banner-body-col">
               <h3 id="sandboxBannerTitle">Valid Matmul</h3>
               <p id="sandboxBannerDesc" class="banner-desc"></p>
+              <button id="sandboxFixTransposeBtn" class="btn btn-primary btn-xs hidden" style="margin-top: 0.65rem;">Fix with B.T</button>
             </div>
           </div>
 

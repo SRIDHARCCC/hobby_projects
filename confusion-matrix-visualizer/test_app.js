@@ -189,4 +189,50 @@ test('Required App Files Verification', () => {
   }
 });
 
+// 11. F-Beta Score Calculation Tests
+test('F-Beta Score Calculation (beta = 0.5, 1.0, 2.0)', () => {
+  // TP=80, FP=20, FN=10 -> Precision = 0.8, Recall = 8/9
+  const f1 = MetricsEngine.calculateFBeta(80, 20, 10, 1);
+  const f05 = MetricsEngine.calculateFBeta(80, 20, 10, 0.5);
+  const f2 = MetricsEngine.calculateFBeta(80, 20, 10, 2);
+
+  const m = MetricsEngine.calculateMetrics(80, 20, 10, 90);
+  assert(Math.abs(f1 - m.core.f1) < 1e-9, 'F-Beta with beta=1 must equal F1');
+  // Since Recall (0.889) > Precision (0.8), F2 > F1 > F0.5
+  assert(f2 > f1 && f1 > f05, 'F2 should be > F1 > F0.5 when Recall > Precision');
+
+  // Exact F0.5 = (1 + 0.25)*80 / (1.25*80 + 0.25*10 + 20) = 100 / 122.5
+  assert(Math.abs(f05 - (100 / 122.5)) < 1e-9, 'F0.5 should match exact formula');
+  // Exact F2 = (1 + 4)*80 / (5*80 + 4*10 + 20) = 400 / 460
+  assert(Math.abs(f2 - (400 / 460)) < 1e-9, 'F2 should match exact formula');
+
+  // Zero division safety
+  assert.strictEqual(MetricsEngine.calculateFBeta(0, 0, 0, 1), 0);
+});
+
+// 12. Threshold Sweep & Curve AUC Tests
+test('Threshold Sweep & ROC/PR AUC Computation', () => {
+  const population = MetricsEngine.createSyntheticPopulation(100, 100, 0.35);
+  const sweep = MetricsEngine.computeThresholdSweep(population, 50);
+
+  assert.strictEqual(sweep.length, 51, '50 steps should yield 51 points (0.00 to 1.00 inclusive)');
+  assert.strictEqual(sweep[0].threshold, 0);
+  assert.strictEqual(sweep[50].threshold, 1);
+  assert.strictEqual(sweep[0].tpr, 1, 'At threshold 0, all positives are predicted positive (TPR=1)');
+  assert.strictEqual(sweep[0].fpr, 1, 'At threshold 0, all negatives are predicted positive (FPR=1)');
+
+  const rocPoints = sweep.map(pt => ({ x: pt.fpr, y: pt.tpr }));
+  const prPoints = sweep.map(pt => ({ x: pt.recall, y: pt.precision }));
+  const rocAuc = MetricsEngine.computeCurveAUC(rocPoints);
+  const prAuc = MetricsEngine.computeCurveAUC(prPoints);
+
+  assert(rocAuc > 0.8 && rocAuc <= 1.0, `ROC-AUC (${rocAuc}) should be high for separated Gaussians`);
+  assert(prAuc > 0.8 && prAuc <= 1.0, `PR-AUC (${prAuc}) should be high for separated Gaussians`);
+
+  // Exact AUC test on unit square / triangle
+  assert.strictEqual(MetricsEngine.computeCurveAUC([{ x: 0, y: 0 }, { x: 1, y: 1 }]), 0.5);
+  assert.strictEqual(MetricsEngine.computeCurveAUC([]), 0);
+  assert.strictEqual(MetricsEngine.computeCurveAUC(null), 0);
+});
+
 console.log(`\n🎉 ALL ${passedTests}/${totalTests} TESTS PASSED SUCCESSFULLY!`);

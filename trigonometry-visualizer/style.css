@@ -387,6 +387,29 @@ body {
   text-align: center;
 }
 
+.angle-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.unit-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  padding: 0.18rem;
+  border-radius: var(--radius-full);
+}
+
+.unit-chip {
+  padding: 0.22rem 0.6rem;
+  border-color: transparent;
+  background: transparent;
+}
+
 .speed-control-group {
   display: flex;
   align-items: center;
@@ -652,6 +675,102 @@ body {
   border-radius: 50%;
   background: #ffffff;
   border: 2px solid #38bdf8;
+}
+
+/* Collapsible Wave Transform Bar */
+.wave-transform-bar {
+  margin-top: 0.75rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.55rem 0.85rem;
+}
+
+.wave-transform-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  user-select: none;
+  list-style: none;
+}
+
+.wave-transform-summary::-webkit-details-marker {
+  display: none;
+}
+
+.wave-transform-summary strong {
+  color: var(--text-main);
+}
+
+.wave-transform-formula {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: #fb7185;
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.3);
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-sm);
+}
+
+.wave-transform-controls {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.wave-transform-fn-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.wave-fn-toggle {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.wave-transform-fn-row .btn-sm {
+  margin-left: auto;
+}
+
+.wave-transform-sliders {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .wave-transform-sliders {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wave-slider-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.wave-slider-item strong {
+  font-family: var(--font-mono);
+  color: var(--text-main);
+}
+
+.wave-slider-item input[type="range"] {
+  width: 100%;
+  accent-color: #f43f5e;
+  cursor: pointer;
 }
 
 /* Insight Box */

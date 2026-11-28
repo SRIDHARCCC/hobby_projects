@@ -129,7 +129,7 @@ class NetworkEngine {
     
     // Production Cloud Architecture (CDN + Multi-AZ Load Balancer + Auto-Scaling):
     const cdnCacheHitRatio = 0.94; // 94% of static assets served from edge
-    const cdnLatency = Math.round(15 + Math.random() * 8); // edge response ~15-23ms
+    const cdnLatency = 15 + (users % 8); // deterministic edge response 15-22ms
     const originUsers = Math.ceil(users * (1 - cdnCacheHitRatio));
     const requiredInstances = Math.max(1, Math.ceil(originUsers / 250)); // each container handles 250 req/s comfortably
     const prodDroppedRatio = users > 100000 ? 0.01 : 0.0;
@@ -155,6 +155,37 @@ class NetworkEngine {
         autoScaledInstances: requiredInstances,
         bottleneck: 'None (Elastic Auto-scaling active)'
       }
+    };
+  }
+
+  /**
+   * Simulates an HTTP/TLS request timing waterfall across Cold vs Keep-Alive connections
+   * and optional packet loss / retransmission overhead.
+   */
+  simulateRequestWaterfall({ coldStart = true, packetLossPct = 0, baseRttMs = 45 } = {}) {
+    const isCold = Boolean(coldStart);
+    const loss = Math.max(0, Math.min(100, Number(packetLossPct) || 0));
+    const rtt = Math.max(1, Number(baseRttMs) || 45);
+
+    const dnsMs = isCold ? Math.round(rtt * 0.45) : 0;
+    const tcpMs = isCold ? Math.round(rtt) : 0;
+    const tlsMs = isCold ? Math.round(rtt * 1.2) : 0;
+
+    const retries = loss > 0 ? Math.max(1, Math.round(loss / 10)) : 0;
+    const ttfbMs = Math.round(rtt + retries * rtt * 1.5);
+    const downloadMs = Math.round(rtt * 0.35 + retries * 15);
+    const totalMs = dnsMs + tcpMs + tlsMs + ttfbMs + downloadMs;
+
+    return {
+      coldStart: isCold,
+      packetLossPct: loss,
+      dnsMs,
+      tcpMs,
+      tlsMs,
+      ttfbMs,
+      downloadMs,
+      totalMs,
+      retries
     };
   }
 }

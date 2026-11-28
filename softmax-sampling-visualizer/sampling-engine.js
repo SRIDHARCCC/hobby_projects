@@ -579,21 +579,129 @@
   }
 
   /**
+   * Apply Min-P filtering
+   *
+   * Keeps tokens whose probability is at least minP * maxProb, where maxProb is
+   * the highest probability among currently active (unpruned) tokens.
+   * No-op when minP <= 0.
+   *
+   * @param {Array<Object>} items - Items after Top-P / Top-K / Softmax
+   * @param {number} minP - Float in [0.0, 1.0]. Values <= 0 perform no pruning.
+   * @returns {Object} Filtered & renormalized items
+   */
+  function applyMinP(items, minP = 0.0) {
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new Error('applyMinP requires non-empty array of items');
+    }
+
+    const rawMinP = Number(minP);
+    const M = isNaN(rawMinP) || rawMinP <= 0 ? 0.0 : Math.min(1.0, rawMinP);
+
+    const getInputProb = (item) => {
+      if (typeof item.finalProb === 'number') return item.finalProb;
+      if (typeof item.topKProb === 'number') return item.topKProb;
+      return item.probability;
+    };
+
+    if (M <= 0) {
+      const passthrough = items.map(item => {
+        const prob = getInputProb(item);
+        const isActive = !item.prunedBy && prob > 0;
+        return {
+          ...item,
+          inputProbToMinP: prob,
+          isMinP: isActive,
+          minPProb: isActive ? prob : 0.0,
+          finalProb: isActive ? prob : 0.0
+        };
+      });
+      const survivingCount = passthrough.filter(i => i.isMinP).length;
+      const survivingSum = passthrough.reduce((acc, i) => acc + i.finalProb, 0);
+      return {
+        minP: 0.0,
+        threshold: 0.0,
+        maxProb: passthrough.reduce((m, i) => (i.isMinP && i.inputProbToMinP > m ? i.inputProbToMinP : m), 0),
+        survivingCount,
+        prunedCount: items.length - survivingCount,
+        survivingSum,
+        items: passthrough
+      };
+    }
+
+    const working = items.map(item => ({
+      ...item,
+      inputProbToMinP: getInputProb(item)
+    }));
+
+    let maxProb = 0;
+    working.forEach(item => {
+      if (!item.prunedBy && item.inputProbToMinP > maxProb) {
+        maxProb = item.inputProbToMinP;
+      }
+    });
+
+    const threshold = M * maxProb;
+    let survivingSum = 0;
+    let survivingCount = 0;
+
+    working.forEach(item => {
+      if (item.prunedBy || item.inputProbToMinP <= 0) {
+        item.isMinP = false;
+        item.minPProb = 0.0;
+        return;
+      }
+
+      if (item.inputProbToMinP >= threshold - 1e-12) {
+        item.isMinP = true;
+        item.prunedBy = null;
+        survivingSum += item.inputProbToMinP;
+        survivingCount++;
+      } else {
+        item.isMinP = false;
+        item.prunedBy = 'min_p';
+        item.minPProb = 0.0;
+      }
+    });
+
+    working.forEach(item => {
+      if (item.isMinP && survivingSum > 0) {
+        item.minPProb = item.inputProbToMinP / survivingSum;
+        item.finalProb = item.minPProb;
+      } else {
+        item.minPProb = 0.0;
+        item.finalProb = 0.0;
+      }
+    });
+
+    return {
+      minP: M,
+      threshold,
+      maxProb,
+      survivingCount,
+      prunedCount: working.length - survivingCount,
+      survivingSum,
+      items: working
+    };
+  }
+
+  /**
    * Run the complete multi-stage LLM generation pipeline:
    * 1. Raw Logits
    * 2. Temperature Scaling & Softmax
    * 3. Top-K Truncation & Renormalization
    * 4. Top-P Nucleus Truncation & Renormalization
-   * 5. Final Sampling CDF Intervals
+   * 5. Min-P Truncation & Renormalization
+   * 6. Final Sampling CDF Intervals
    *
    * @param {Array<Object>} tokens - [{ token: string, logit: number, note?: string }]
-   * @param {Object} params - { temperature, topK, topP }
+   * @param {Object} params - { temperature, topK, topP, minP }
    * @returns {Object} Full traceable state of every step
    */
   function runSamplingPipeline(tokens, params = {}) {
     const temperature = typeof params.temperature === 'number' ? params.temperature : 1.0;
     const topK = typeof params.topK === 'number' ? params.topK : tokens.length;
     const topP = typeof params.topP === 'number' ? params.topP : 1.0;
+    const minP = typeof params.minP === 'number' ? params.minP : 0.0;
 
     // Stage 1 & 2: Softmax with Temperature
     const softmaxStage = computeSoftmax(tokens, temperature);
@@ -604,9 +712,12 @@
     // Stage 4: Top-P
     const topPStage = applyTopP(topKStage.items, topP);
 
-    // Stage 5: Final Sampling Intervals [rangeStart, rangeEnd)
+    // Stage 5: Min-P
+    const minPStage = applyMinP(topPStage.items, minP);
+
+    // Stage 6: Final Sampling Intervals [rangeStart, rangeEnd)
     let cumulative = 0;
-    const finalTokens = topPStage.items.map(item => {
+    const finalTokens = minPStage.items.map(item => {
       const prob = item.finalProb || 0;
       const start = cumulative;
       cumulative += prob;
@@ -630,10 +741,11 @@
     const finalPerplexity = Math.pow(2, finalEntropy);
 
     return {
-      params: { temperature, topK: topKStage.k, topP: topPStage.p },
+      params: { temperature, topK: topKStage.k, topP: topPStage.p, minP: minPStage.minP },
       softmaxStage,
       topKStage,
       topPStage,
+      minPStage,
       finalTokens,
       metrics: {
         rawEntropy: softmaxStage.entropy,
@@ -752,6 +864,7 @@
     computeSoftmax,
     applyTopK,
     applyTopP,
+    applyMinP,
     runSamplingPipeline,
     sampleSingleToken,
     runMonteCarloSimulation

@@ -392,6 +392,115 @@
     },
 
     /**
+     * Compute the F-Beta score from confusion matrix counts.
+     * F_beta = (1 + beta^2) * TP / ((1 + beta^2) * TP + beta^2 * FN + FP)
+     * @param {number} tp - True Positives
+     * @param {number} fp - False Positives
+     * @param {number} fn - False Negatives
+     * @param {number} [beta=1] - Weight of recall relative to precision (> 0)
+     * @returns {number} F-Beta score in [0, 1]
+     */
+    calculateFBeta(tp, fp, fn, beta = 1) {
+      tp = Math.max(0, Number(tp) || 0);
+      fp = Math.max(0, Number(fp) || 0);
+      fn = Math.max(0, Number(fn) || 0);
+      const b = (typeof beta === 'number' && !isNaN(beta) && isFinite(beta) && beta >= 0)
+        ? beta
+        : (Number(beta) >= 0 && isFinite(Number(beta)) ? Number(beta) : 1);
+
+      const betaSq = b * b;
+      const numerator = (1 + betaSq) * tp;
+      const denominator = numerator + (betaSq * fn) + fp;
+      return denominator > 0 ? numerator / denominator : 0;
+    },
+
+    /**
+     * Sweep decision thresholds from 0.0 to 1.0 over a scored population.
+     * @param {Array<{actual: number, score: number}>} samples
+     * @param {number} [steps=50] - Number of intervals between 0 and 1
+     * @returns {Array<Object>} Array of threshold evaluation points
+     */
+    computeThresholdSweep(samples, steps = 50) {
+      if (!Array.isArray(samples) || samples.length === 0) return [];
+      const numSteps = Math.max(1, Math.floor(Number(steps) || 50));
+      const points = [];
+
+      for (let i = 0; i <= numSteps; i++) {
+        const threshold = Number((i / numSteps).toFixed(4));
+        const res = this.evaluateThreshold(samples, threshold);
+        const { tp, fp, fn, tn } = res.counts;
+        const { precision, recall, f1 } = res.metrics.core;
+        const { fpr } = res.metrics.extended;
+
+        // Standard PR convention: when no positives are predicted, precision is 1.0
+        const prPrecision = (tp + fp) > 0 ? precision : 1.0;
+
+        points.push({
+          threshold,
+          tp,
+          fp,
+          fn,
+          tn,
+          tpr: recall,
+          fpr,
+          recall,
+          precision: prPrecision,
+          f1
+        });
+      }
+
+      return points;
+    },
+
+    /**
+     * Compute Area Under Curve (AUC) via trapezoidal integration.
+     * Accepts points with {x, y}, {fpr, tpr}, or {r, p} / {recall, precision}.
+     * @param {Array<Object>} points
+     * @returns {number} Area under the curve
+     */
+    computeCurveAUC(points) {
+      if (!Array.isArray(points) || points.length < 2) return 0;
+
+      const normalized = points
+        .map(pt => {
+          if (pt == null) return null;
+          let x;
+          let y;
+          if (typeof pt.x === 'number' && typeof pt.y === 'number') {
+            x = pt.x;
+            y = pt.y;
+          } else if (typeof pt.fpr === 'number' && typeof pt.tpr === 'number') {
+            x = pt.fpr;
+            y = pt.tpr;
+          } else if (typeof pt.recall === 'number' && typeof pt.precision === 'number') {
+            x = pt.recall;
+            y = pt.precision;
+          } else if (typeof pt.r === 'number' && typeof pt.p === 'number') {
+            x = pt.r;
+            y = pt.p;
+          } else {
+            return null;
+          }
+          if (!isFinite(x) || !isFinite(y)) return null;
+          return { x, y };
+        })
+        .filter(Boolean);
+
+      if (normalized.length < 2) return 0;
+
+      normalized.sort((a, b) => (a.x - b.x) || (a.y - b.y));
+
+      let auc = 0;
+      for (let i = 1; i < normalized.length; i++) {
+        const dx = normalized[i].x - normalized[i - 1].x;
+        const avgY = 0.5 * (normalized[i].y + normalized[i - 1].y);
+        auc += dx * avgY;
+      }
+
+      return Math.max(0, Math.min(1, auc));
+    },
+
+    /**
      * Format a decimal number as percentage or decimal string.
      */
     formatPercent(val, decimals = 1) {

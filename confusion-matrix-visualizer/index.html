@@ -130,20 +130,26 @@
             <div class="metric-highlight-hint">Click card to highlight components</div>
           </div>
 
-          <!-- F1-Score Card -->
+          <!-- F1-Score / F-Beta Card -->
           <div class="metric-card highlighted-primary" id="cardF1" data-metric="f1" tabindex="0">
             <div class="metric-card-header">
-              <span class="metric-name">F1-Score</span>
-              <span class="metric-badge">Harmonic Mean</span>
+              <span class="metric-name" id="titleFBeta">F1-Score</span>
+              <span class="metric-badge" id="badgeFBeta">Harmonic Mean</span>
             </div>
             <div class="metric-value-row">
               <span class="metric-value" id="valF1">82.1%</span>
               <span class="metric-subval" id="decF1">0.8205</span>
             </div>
+            <div class="fbeta-selector" id="fbetaSelector" role="group" aria-label="F-Beta Weight Selector">
+              <span class="fbeta-label">β weight:</span>
+              <button type="button" class="fbeta-btn" data-beta="0.5" title="F0.5: Weighs Precision higher than Recall">0.5</button>
+              <button type="button" class="fbeta-btn active" data-beta="1" title="F1.0: Equal weight (Harmonic Mean)">1.0</button>
+              <button type="button" class="fbeta-btn" data-beta="2" title="F2.0: Weighs Recall higher than Precision">2.0</button>
+            </div>
             <div class="metric-formula-box" id="formulaF1">
               2 * (0.800 * 0.842) / (0.800 + 0.842)
             </div>
-            <p class="metric-desc">
+            <p class="metric-desc" id="descFBeta">
               Harmonic mean of Precision and Recall. Heavily penalizes extreme trade-off imbalances.
             </p>
             <div class="metric-highlight-hint">Click card to highlight components</div>
@@ -512,6 +518,18 @@
                   <td id="extBalancedAcc">82.6% (0.8258)</td>
                   <td>Mean accuracy unskewed by positive/negative sample imbalance.</td>
                 </tr>
+                <tr>
+                  <td><strong>Negative Predictive Value (NPV)</strong></td>
+                  <td><code>TN / (TN + FN)</code></td>
+                  <td id="extNPV">85.0% (0.8500)</td>
+                  <td>Of all predicted negatives, the fraction that are truly negative.</td>
+                </tr>
+                <tr>
+                  <td><strong>False Discovery Rate (FDR)</strong></td>
+                  <td><code>FP / (FP + TP) = 1 - Precision</code></td>
+                  <td id="extFDR">20.0% (0.2000)</td>
+                  <td>Proportion of predicted positives that are false alarms.</td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -529,8 +547,12 @@
                 Drag the threshold line (τ) to observe how decision boundary movement forces Precision and Recall in opposite directions!
               </span>
             </div>
-            <div class="threshold-display-badge">
-              Threshold τ = <strong id="valThresholdDisplay">0.50</strong>
+            <div class="threshold-header-badges">
+              <span class="badge badge-red" id="badgeRocAuc">ROC-AUC: 0.9000</span>
+              <span class="badge badge-red" id="badgePrAuc">PR-AUC: 0.9000</span>
+              <div class="threshold-display-badge">
+                Threshold τ = <strong id="valThresholdDisplay">0.50</strong>
+              </div>
             </div>
           </div>
 
@@ -562,19 +584,35 @@
             </div>
           </div>
 
-          <!-- Population Strip Chart (SVG) -->
-          <div class="population-chart-wrapper mt-3">
-            <div class="chart-header-row">
-              <span class="chart-title">Sample Population Score Distribution (Ground Truth Positives vs Negatives)</span>
-              <div class="chart-legend-row">
-                <span class="sim-legend-item"><span class="legend-swatch swatch-pos"></span> Ground Truth Positives (100)</span>
-                <span class="sim-legend-item"><span class="legend-swatch swatch-neg"></span> Ground Truth Negatives (100)</span>
-                <span class="sim-legend-item"><span class="legend-swatch swatch-thresh"></span> Threshold (τ)</span>
+          <!-- Population Strip Chart + ROC/PR Curve Split -->
+          <div class="threshold-charts-grid mt-3">
+            <div class="population-chart-wrapper">
+              <div class="chart-header-row">
+                <span class="chart-title">Sample Population Score Distribution (Ground Truth Positives vs Negatives)</span>
+                <div class="chart-legend-row">
+                  <span class="sim-legend-item"><span class="legend-swatch swatch-pos"></span> Positives (100)</span>
+                  <span class="sim-legend-item"><span class="legend-swatch swatch-neg"></span> Negatives (100)</span>
+                  <span class="sim-legend-item"><span class="legend-swatch swatch-thresh"></span> Threshold (τ)</span>
+                </div>
+              </div>
+
+              <div class="svg-population-container">
+                <svg id="populationSvg" viewBox="0 0 760 220" class="population-svg" role="img" aria-label="Population distribution across decision threshold"></svg>
               </div>
             </div>
 
-            <div class="svg-population-container">
-              <svg id="populationSvg" viewBox="0 0 760 220" class="population-svg" role="img" aria-label="Population distribution across decision threshold"></svg>
+            <div class="population-chart-wrapper threshold-curve-wrapper">
+              <div class="chart-header-row">
+                <span class="chart-title" id="thresholdCurveTitle">ROC Curve (FPR vs TPR)</span>
+                <div class="curve-toggle-group" role="group" aria-label="Threshold Curve Mode">
+                  <button type="button" class="btn btn-xs curve-toggle-btn active" data-curve="roc">ROC (FPR vs TPR)</button>
+                  <button type="button" class="btn btn-xs curve-toggle-btn" data-curve="pr">PR (Recall vs Precision)</button>
+                </div>
+              </div>
+
+              <div class="svg-curve-container">
+                <svg id="thresholdCurveSvg" viewBox="0 0 460 320" class="threshold-curve-svg" role="img" aria-label="ROC and Precision-Recall curve across decision thresholds"></svg>
+              </div>
             </div>
           </div>
 
@@ -608,6 +646,14 @@
               <div class="sim-metric-val" id="simValF1">82.0%</div>
               <div class="sim-metric-sub" id="simSubF1">Harmonic Balance</div>
             </div>
+          </div>
+
+          <!-- Sync Threshold Counts to Main Playground -->
+          <div class="threshold-sync-row mt-3">
+            <button type="button" class="btn btn-primary btn-sm" id="btnSyncThresholdToMatrix">
+              Sync Threshold Counts to Main Playground ➔
+            </button>
+            <span class="sync-hint">Loads the simulated TP, FP, FN, TN counts at τ into Tab 1 for full matrix analysis</span>
           </div>
 
           <!-- Educational Takeaway Banner -->

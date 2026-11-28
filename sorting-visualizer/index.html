@@ -64,6 +64,9 @@
         <button id="resetBtn" class="btn btn-outline">
           <span class="btn-icon">↺</span> Reset
         </button>
+        <button id="soundToggleBtn" class="btn btn-outline" aria-pressed="false" title="Toggle pitch-mapped Web Audio tones (Single View)">
+          🔇 Sound: OFF
+        </button>
       </div>
     </div>
 
@@ -73,6 +76,7 @@
       <span class="legend-item"><span class="color-dot dot-default"></span> Unsorted</span>
       <span class="legend-item"><span class="color-dot dot-comparing"></span> Comparing</span>
       <span class="legend-item"><span class="color-dot dot-current-min"></span> Current Minimum (Selection)</span>
+      <span class="legend-item"><span class="color-dot dot-pivot"></span> Pivot (Quick)</span>
       <span class="legend-item"><span class="color-dot dot-swapping"></span> Swapping / Writing</span>
       <span class="legend-item"><span class="color-dot dot-sorted"></span> Sorted</span>
     </div>
@@ -86,7 +90,9 @@
             <select id="algoSelect1" class="algo-dropdown">
               <option value="bubble" selected>Bubble Sort</option>
               <option value="selection">Selection Sort</option>
+              <option value="insertion">Insertion Sort</option>
               <option value="merge">Merge Sort</option>
+              <option value="quick">Quick Sort</option>
             </select>
             <span id="complexityTag1" class="complexity-tag">Time: O(n²) | Space: O(1)</span>
           </div>
@@ -286,6 +292,7 @@
     </footer>
   </div>
 
+  <script src="sorting-engine.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

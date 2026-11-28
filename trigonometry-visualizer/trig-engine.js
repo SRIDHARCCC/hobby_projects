@@ -423,6 +423,24 @@
     };
   };
 
+  /**
+   * Evaluate a transformed wave A * f(B * theta + C) at angle `deg`.
+   * @param {number} deg - Angle in degrees.
+   * @param {object} [options]
+   * @param {'sin'|'cos'} [options.fn='sin'] - Base wave function.
+   * @param {number} [options.amp=1] - Amplitude (A).
+   * @param {number} [options.freq=1] - Frequency multiplier (B).
+   * @param {number} [options.phaseDeg=0] - Phase shift in degrees (C).
+   * @returns {number} Evaluated wave value.
+   */
+  TrigEngine.evaluateWave = function (deg, { fn = 'sin', amp = 1, freq = 1, phaseDeg = 0 } = {}) {
+    const rad = TrigEngine.degToRad(freq * deg + phaseDeg);
+    let raw = fn === 'cos' ? Math.cos(rad) : Math.sin(rad);
+    if (Math.abs(raw) < 1e-12) raw = 0;
+    const val = amp * raw;
+    return Object.is(val, -0) ? 0 : val;
+  };
+
   // Educational Topics / Proofs
   TrigEngine.TEACHER_TOPICS = [
     {

@@ -7,7 +7,7 @@
 
   const engine = new NetworkEngine();
   let totalPackets = 0;
-  let activeHopTimeout = null;
+  let isTransmitting = false;
   let currentHandshakeStep = 0;
   const handshakeSteps = engine.simulateTcpHandshake();
 
@@ -28,6 +28,10 @@
   const btnTestDelay = document.getElementById('btnTestDelay');
   const btnQuickPing = document.getElementById('btnQuickPing');
   const btnResetApp = document.getElementById('btnResetApp');
+  const connModeSelect = document.getElementById('conn-mode-select');
+  const packetLossSelect = document.getElementById('packet-loss-select');
+  const waterfallContainer = document.getElementById('waterfall-container');
+  const waterfallSummary = document.getElementById('waterfall-summary');
 
   // Metrics
   const metricRtt = document.getElementById('metric-rtt');
@@ -73,9 +77,55 @@
     });
   }
 
+  // --- Render Timing Waterfall ---
+  function renderWaterfall(baseRttMs = 45) {
+    if (!waterfallContainer) return;
+    const coldStart = !connModeSelect || connModeSelect.value === 'cold';
+    const packetLossPct = packetLossSelect ? (parseInt(packetLossSelect.value, 10) || 0) : 0;
+    const wf = engine.simulateRequestWaterfall({ coldStart, packetLossPct, baseRttMs });
+    const total = Math.max(1, wf.totalMs);
+
+    if (waterfallSummary) {
+      waterfallSummary.innerText = `${wf.coldStart ? 'Cold' : 'Keep-Alive'} • ${wf.packetLossPct}% Loss • ${wf.totalMs}ms`;
+    }
+
+    const phases = [
+      { label: 'DNS Lookup', ms: wf.dnsMs, cls: 'wf-dns' },
+      { label: 'TCP Connect', ms: wf.tcpMs, cls: 'wf-tcp' },
+      { label: 'TLS 1.3', ms: wf.tlsMs, cls: 'wf-tls' },
+      { label: 'TTFB (Wait)', ms: wf.ttfbMs, cls: 'wf-ttfb' },
+      { label: 'Download', ms: wf.downloadMs, cls: 'wf-dl' }
+    ];
+
+    let offsetMs = 0;
+    const rowsHtml = phases.map(p => {
+      const leftPct = (offsetMs / total) * 100;
+      const widthPct = p.ms > 0 ? Math.max(2, (p.ms / total) * 100) : 0;
+      offsetMs += p.ms;
+      return `
+        <div class="waterfall-row">
+          <span class="waterfall-label">${p.label}</span>
+          <div class="waterfall-track">
+            ${p.ms > 0 ? `<div class="waterfall-bar ${p.cls}" style="left: ${leftPct.toFixed(1)}%; width: ${widthPct.toFixed(1)}%;"></div>` : ''}
+          </div>
+          <span class="waterfall-ms">${p.ms} ms</span>
+        </div>
+      `;
+    }).join('');
+
+    waterfallContainer.innerHTML = `
+      ${rowsHtml}
+      <div class="waterfall-footer">
+        <span>Total: ${wf.totalMs} ms</span>
+        <span>Retries: ${wf.retries}</span>
+      </div>
+    `;
+  }
+
   // --- Transmit Packet Animation ---
   async function transmitPacket() {
-    if (activeHopTimeout) return;
+    if (isTransmitting) return;
+    isTransmitting = true;
     btnTransmit.disabled = true;
     hopStatusText.innerText = 'In Flight...';
     hopStatusText.className = 'badge badge-accent';
@@ -85,43 +135,51 @@
 
     document.querySelectorAll('.hop-node').forEach(n => n.classList.remove('active-hop'));
 
-    const start = performance.now();
-    const hopDelays = [120, 160, 140, 110, 100, 90, 80];
-
-    for (let i = 0; i < engine.hops.length; i++) {
-      const hop = engine.hops[i];
-      const el = document.getElementById(`hop-${hop.id}`);
-      if (el) el.classList.add('active-hop');
-
-      teleHop.innerText = `${hop.step}. ${hop.title}`;
-      teleLayer.innerText = hop.layer;
-
-      appendWireLog(`[HOP ${hop.step}] Entering ${hop.title} (${hop.layer})`);
-      await new Promise(r => setTimeout(r, hopDelays[i] || 100));
-
-      if (el && i < engine.hops.length - 1) {
-        el.classList.remove('active-hop');
-      }
-    }
-
-    // Attempt real /api/ping or simulate
-    let rtt = Math.round(performance.now() - start);
     try {
-      const resp = await fetch('/api/ping', { cache: 'no-store' });
-      if (resp.ok) {
-        const data = await resp.json();
-        rtt = Math.round(performance.now() - start);
+      const start = performance.now();
+      const hopDelays = [120, 160, 140, 110, 100, 90, 80];
+
+      for (let i = 0; i < engine.hops.length; i++) {
+        const hop = engine.hops[i];
+        const el = document.getElementById(`hop-${hop.id}`);
+        if (el) el.classList.add('active-hop');
+
+        teleHop.innerText = `${hop.step}. ${hop.title}`;
+        teleLayer.innerText = hop.layer;
+
+        appendWireLog(`[HOP ${hop.step}] Entering ${hop.title} (${hop.layer})`);
+        await new Promise(r => setTimeout(r, hopDelays[i] || 100));
+
+        if (el && i < engine.hops.length - 1) {
+          el.classList.remove('active-hop');
+        }
       }
-    } catch (e) {
-      // Local or static mode
+
+      // Attempt real /api/ping or simulate
+      let rtt = Math.round(performance.now() - start);
+      let livePingRtt = null;
+      try {
+        const pingStart = performance.now();
+        const resp = await fetch('/api/ping', { cache: 'no-store' });
+        if (resp.ok) {
+          await resp.json();
+          livePingRtt = Math.max(5, Math.round(performance.now() - pingStart));
+          rtt = Math.round(performance.now() - start);
+        }
+      } catch (e) {
+        // Local or static mode
+      }
+
+      renderWaterfall(livePingRtt || 45);
+      metricRtt.innerText = `${rtt} ms`;
+      hopStatusText.innerText = `Ack: 200 OK (${rtt}ms)`;
+      hopStatusText.className = 'badge badge-green';
+
+      appendWireLog(`[ACK] Response successfully routed back to Client in ${rtt}ms.`);
+    } finally {
+      isTransmitting = false;
+      btnTransmit.disabled = false;
     }
-
-    metricRtt.innerText = `${rtt} ms`;
-    hopStatusText.innerText = `Ack: 200 OK (${rtt}ms)`;
-    hopStatusText.className = 'badge badge-green';
-
-    appendWireLog(`[ACK] Response successfully routed back to Client in ${rtt}ms.`);
-    btnTransmit.disabled = false;
   }
 
   function appendWireLog(msg) {
@@ -132,7 +190,7 @@
   // --- Render Status Codes ---
   function renderStatusButtons() {
     statusButtonsContainer.innerHTML = '';
-    const codes = [200, 201, 204, 301, 304, 400, 401, 403, 404, 429, 500, 502, 504];
+    const codes = [200, 201, 204, 301, 304, 400, 401, 403, 404, 429, 500, 502, 503, 504];
 
     codes.forEach(code => {
       const info = engine.statusCodes[code] || { name: 'Status' };
@@ -146,26 +204,40 @@
   }
 
   async function triggerStatusCode(code) {
-    const info = engine.statusCodes[code];
-    let body = JSON.stringify({
-      statusCode: code,
-      name: info.name,
-      category: info.category,
-      explanation: info.desc,
-      timestamp: new Date().toISOString()
-    }, null, 2);
+    const info = engine.statusCodes[code] || { name: 'Status', category: 'HTTP', desc: 'HTTP status response.' };
+    let body = '';
+    let sourceLabel = 'Simulated (NetworkEngine)';
 
-    let rawReq = engine.formatRawHttpRequest('GET', `/api/status/${code}`, {
+    try {
+      const resp = await fetch(`/api/status/${code}`, { cache: 'no-store' });
+      const contentType = resp.headers.get('content-type') || '';
+      if (contentType.includes('application/json') || resp.status === 204) {
+        body = resp.status === 204 ? '' : await resp.text();
+        sourceLabel = `Live Server (/api/status/${code} -> HTTP ${resp.status})`;
+      } else {
+        throw new Error('Non-API response');
+      }
+    } catch (e) {
+      body = code === 204 ? '' : JSON.stringify({
+        statusCode: code,
+        name: info.name,
+        category: info.category,
+        explanation: info.desc,
+        timestamp: new Date().toISOString()
+      }, null, 2);
+    }
+
+    const rawReq = engine.formatRawHttpRequest('GET', `/api/status/${code}`, {
       'Host': window.location.host || 'localhost:8080',
       'User-Agent': navigator.userAgent,
       'Accept': 'application/json'
     });
 
-    let rawResp = engine.formatRawHttpResponse(code, {
+    const rawResp = engine.formatRawHttpResponse(code, {
       'Content-Type': 'application/json'
     }, body);
 
-    protocolPreviewBox.innerText = `=== CLIENT HTTP REQUEST ===\n${rawReq}\n=== SERVER HTTP RESPONSE ===\n${rawResp}`;
+    protocolPreviewBox.innerText = `[Source: ${sourceLabel}]\n=== CLIENT HTTP REQUEST ===\n${rawReq}\n=== SERVER HTTP RESPONSE ===\n${rawResp}`;
   }
 
   // --- TCP Handshake Timeline ---
@@ -246,6 +318,8 @@
   });
 
   // Controls
+  if (connModeSelect) connModeSelect.addEventListener('change', () => renderWaterfall());
+  if (packetLossSelect) packetLossSelect.addEventListener('change', () => renderWaterfall());
   btnTransmit.addEventListener('click', transmitPacket);
   btnQuickPing.addEventListener('click', transmitPacket);
   btnResetApp.addEventListener('click', () => {
@@ -253,7 +327,10 @@
     metricPackets.innerText = '0';
     metricRtt.innerText = '-- ms';
     currentHandshakeStep = 0;
+    if (connModeSelect) connModeSelect.value = 'cold';
+    if (packetLossSelect) packetLossSelect.value = '0';
     renderHandshake();
+    renderWaterfall();
     wireLogBox.innerText = 'System reset to initial state.';
     updateScaleSimulation(1000);
     scaleSlider.value = 1000;
@@ -261,6 +338,7 @@
 
   // Initialize
   renderHops();
+  renderWaterfall();
   renderStatusButtons();
   renderHandshake();
   updateScaleSimulation(1000);

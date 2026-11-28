@@ -60,6 +60,9 @@
   const errorAlertTitle = document.getElementById('errorAlertTitle');
   const errorAlertMessage = document.getElementById('errorAlertMessage');
   const errorCalloutCode = document.getElementById('errorCalloutCode');
+  const errorFixTransposeBtn = document.getElementById('errorFixTransposeBtn');
+  const transpose2DABtn = document.getElementById('transpose2DABtn');
+  const transpose2DBBtn = document.getElementById('transpose2DBBtn');
 
   const playbackControlsBar = document.getElementById('playbackControlsBar');
   const prevStepBtn = document.getElementById('prevStepBtn');
@@ -97,12 +100,16 @@
   // DOM Elements - Level 3 (Sandbox)
   const sandboxShapeA = document.getElementById('sandboxShapeA');
   const sandboxShapeB = document.getElementById('sandboxShapeB');
+  const transposeSandboxABtn = document.getElementById('transposeSandboxABtn');
+  const transposeSandboxBBtn = document.getElementById('transposeSandboxBBtn');
   const sandboxValidBadge = document.getElementById('sandboxValidBadge');
   const sandboxResultText = document.getElementById('sandboxResultText');
   const sandboxAlignmentStrip = document.getElementById('sandboxAlignmentStrip');
+  const sandboxComplexityBar = document.getElementById('sandboxComplexityBar');
   const sandboxBanner = document.getElementById('sandboxBanner');
   const sandboxBannerTitle = document.getElementById('sandboxBannerTitle');
   const sandboxBannerDesc = document.getElementById('sandboxBannerDesc');
+  const sandboxFixTransposeBtn = document.getElementById('sandboxFixTransposeBtn');
 
   // DOM Elements - Level 4 (Cheat Sheet)
   const copyCheatCodeBtn = document.getElementById('copyCheatCodeBtn');
@@ -243,6 +250,33 @@
       }
     });
 
+    if (transpose2DABtn) {
+      transpose2DABtn.addEventListener('click', () => transpose2D('A'));
+    }
+    if (transpose2DBBtn) {
+      transpose2DBBtn.addEventListener('click', () => transpose2D('B'));
+    }
+    if (errorFixTransposeBtn) {
+      errorFixTransposeBtn.addEventListener('click', () => {
+        const target = errorFixTransposeBtn.getAttribute('data-fix-target') || 'B';
+        transpose2D(target);
+      });
+    }
+
+    renderLevel1();
+  }
+
+  function transpose2D(which) {
+    stopAutoPlay();
+    presetChips2D.forEach(c => c.classList.remove('active'));
+    if (which === 'A') {
+      state.shape2DA = Engine.transposeShape(state.shape2DA);
+      if (state.mat2DA) state.mat2DA = Engine.transposeMatrix2D(state.mat2DA);
+    } else {
+      state.shape2DB = Engine.transposeShape(state.shape2DB);
+      if (state.mat2DB) state.mat2DB = Engine.transposeMatrix2D(state.mat2DB);
+    }
+    state.currentStepIndex = 0;
     renderLevel1();
   }
 
@@ -260,8 +294,24 @@
       errorAlertTitle.textContent = 'Rule A Violation: Inner Dimensions Do Not Match!';
       errorAlertMessage.textContent = analysis.explanation;
       errorCalloutCode.textContent = analysis.errorMessage;
+
+      if (errorFixTransposeBtn) {
+        if (analysis.errorType === 'CORE_MISMATCH' && analysis.coreA.K === analysis.coreB.N) {
+          errorFixTransposeBtn.textContent = 'Fix with B.T';
+          errorFixTransposeBtn.setAttribute('data-fix-target', 'B');
+          errorFixTransposeBtn.classList.remove('hidden');
+        } else if (analysis.errorType === 'CORE_MISMATCH' && analysis.coreA.M === analysis.coreB.K) {
+          errorFixTransposeBtn.textContent = 'Fix with A.T';
+          errorFixTransposeBtn.setAttribute('data-fix-target', 'A');
+          errorFixTransposeBtn.classList.remove('hidden');
+        } else {
+          errorFixTransposeBtn.classList.add('hidden');
+        }
+      }
       return;
     }
+
+    if (errorFixTransposeBtn) errorFixTransposeBtn.classList.add('hidden');
 
     // Valid 2D matmul
     errorAlertBanner.classList.add('hidden');
@@ -497,6 +547,17 @@
     renderLevel2();
   }
 
+  function unravelBatchIndex(linearIdx, batchShape) {
+    if (!batchShape || batchShape.length === 0) return [];
+    const indices = new Array(batchShape.length);
+    let rem = linearIdx;
+    for (let d = batchShape.length - 1; d >= 0; d--) {
+      indices[d] = rem % batchShape[d];
+      rem = Math.floor(rem / batchShape[d]);
+    }
+    return indices;
+  }
+
   function renderLevel2() {
     const analysis = Engine.analyzeMatmul(state.batchShapeA, state.batchShapeB);
     state.batchAnalysis = analysis;
@@ -504,15 +565,20 @@
     if (!analysis.isValid) return;
 
     const totalSlices = Math.min(analysis.totalBatchSlices, 12);
+    if (state.activeBatchSliceIndex >= totalSlices) {
+      state.activeBatchSliceIndex = 0;
+    }
+
     let deckHtml = '';
 
     for (let i = 0; i < totalSlices; i++) {
       const isActive = (i === state.activeBatchSliceIndex);
-      const slice = Engine.inspectBatchSlice(analysis, [i]);
+      const batchIndices = unravelBatchIndex(i, analysis.resultBatchShape);
+      const slice = Engine.inspectBatchSlice(analysis, batchIndices);
 
       deckHtml += `
         <div class="batch-page-card ${isActive ? 'active' : ''}" data-slice-index="${i}">
-          <div class="batch-page-title">Page / Batch [${i}]</div>
+          <div class="batch-page-title">Slice [${batchIndices.join(', ')}]</div>
           <div class="batch-page-desc">${slice.sliceLabelA} @ ${slice.sliceLabelB}</div>
         </div>
       `;
@@ -531,8 +597,9 @@
     });
 
     // Render active slice matrices
-    activeBatchSliceTitle.textContent = `Batch [${state.activeBatchSliceIndex}]`;
-    const slice = Engine.inspectBatchSlice(analysis, [state.activeBatchSliceIndex]);
+    const activeBatchIndices = unravelBatchIndex(state.activeBatchSliceIndex, analysis.resultBatchShape);
+    activeBatchSliceTitle.textContent = `Slice [${activeBatchIndices.join(', ')}]`;
+    const slice = Engine.inspectBatchSlice(analysis, activeBatchIndices);
 
     if (slice.isBroadcastedA || slice.isBroadcastedB) {
       batchBroadcastNotice.innerHTML = `
@@ -582,7 +649,89 @@
   function setupLevel3() {
     sandboxShapeA.addEventListener('input', updateSandbox);
     sandboxShapeB.addEventListener('input', updateSandbox);
+    if (transposeSandboxABtn) {
+      transposeSandboxABtn.addEventListener('click', () => transposeSandbox('A'));
+    }
+    if (transposeSandboxBBtn) {
+      transposeSandboxBBtn.addEventListener('click', () => transposeSandbox('B'));
+    }
+    if (sandboxFixTransposeBtn) {
+      sandboxFixTransposeBtn.addEventListener('click', () => {
+        const target = sandboxFixTransposeBtn.getAttribute('data-fix-target') || 'B';
+        transposeSandbox(target);
+      });
+    }
     updateSandbox();
+  }
+
+  function transposeSandbox(which) {
+    const inputEl = which === 'A' ? sandboxShapeA : sandboxShapeB;
+    try {
+      const parsed = Engine.parseShape(inputEl.value);
+      if (parsed.length < 2) {
+        showToast('Need at least 2 dimensions to transpose.');
+        return;
+      }
+      const transposed = Engine.transposeShape(parsed);
+      inputEl.value = transposed.join(', ');
+      updateSandbox();
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  function formatCount(n) {
+    if (n >= 1e9) return `${(n / 1e9).toFixed(2)} G (${n.toLocaleString()})`;
+    if (n >= 1e6) return `${(n / 1e6).toFixed(2)} M (${n.toLocaleString()})`;
+    if (n >= 1e3) return `${(n / 1e3).toFixed(2)} K (${n.toLocaleString()})`;
+    return n.toLocaleString();
+  }
+
+  function formatBytes(bytes) {
+    if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    if (bytes >= 1024) return `${(bytes / 1024).toFixed(2)} KB`;
+    return `${bytes} B`;
+  }
+
+  function renderSandboxComplexityBar(analysis) {
+    if (!sandboxComplexityBar) return;
+    if (!analysis.isValid) {
+      sandboxComplexityBar.innerHTML = `
+        <div class="complexity-metric">
+          <span class="complexity-metric-label">Compute (FLOPs)</span>
+          <span class="complexity-metric-value">&mdash;</span>
+        </div>
+        <div class="complexity-metric">
+          <span class="complexity-metric-label">Float32 Memory (A + B + C)</span>
+          <span class="complexity-metric-value">&mdash;</span>
+        </div>
+        <div class="complexity-metric">
+          <span class="complexity-metric-label">Einsum Signature</span>
+          <span class="complexity-metric-value text-muted">Fix shape mismatch to derive einsum</span>
+        </div>
+      `;
+      return;
+    }
+
+    const totalElements = analysis.totalElementsA + analysis.totalElementsB + analysis.totalElementsResult;
+    const float32Bytes = totalElements * 4;
+    const einsumSig = Engine.generateEinsumSignature(analysis) || '—';
+
+    sandboxComplexityBar.innerHTML = `
+      <div class="complexity-metric">
+        <span class="complexity-metric-label">Compute (Total FLOPs)</span>
+        <span class="complexity-metric-value">${formatCount(analysis.totalFlops)}</span>
+      </div>
+      <div class="complexity-metric">
+        <span class="complexity-metric-label">Float32 Memory (A + B + C)</span>
+        <span class="complexity-metric-value">${formatBytes(float32Bytes)}</span>
+      </div>
+      <div class="complexity-metric">
+        <span class="complexity-metric-label">Live Einsum</span>
+        <span class="complexity-metric-value"><code>${einsumSig}</code></span>
+      </div>
+    `;
   }
 
   function updateSandbox() {
@@ -601,8 +750,10 @@
       sandboxBanner.className = 'validation-banner banner-valid mt-4';
       sandboxBannerTitle.textContent = 'NumPy Matmul Compatible!';
       sandboxBannerDesc.textContent = `Valid tensor multiplication yielding ${analysis.totalBatchSlices} batch slice(s) with output shape ${Engine.formatShape(analysis.resultShape)}.`;
+      if (sandboxFixTransposeBtn) sandboxFixTransposeBtn.classList.add('hidden');
 
       renderSandboxAlignmentStrip(analysis);
+      renderSandboxComplexityBar(analysis);
     } else {
       sandboxValidBadge.className = 'badge badge-danger';
       sandboxValidBadge.textContent = 'ValueError';
@@ -613,7 +764,22 @@
       sandboxBannerTitle.textContent = 'NumPy Shape Error!';
       sandboxBannerDesc.innerHTML = `${analysis.simpleRuleMessage || analysis.errorMessage}<br><div class="error-callout-box">${analysis.errorMessage}</div>`;
 
+      if (sandboxFixTransposeBtn) {
+        if (analysis.errorType === 'CORE_MISMATCH' && analysis.coreA.K === analysis.coreB.N) {
+          sandboxFixTransposeBtn.textContent = 'Fix with B.T';
+          sandboxFixTransposeBtn.setAttribute('data-fix-target', 'B');
+          sandboxFixTransposeBtn.classList.remove('hidden');
+        } else if (analysis.errorType === 'CORE_MISMATCH' && analysis.coreA.M === analysis.coreB.K) {
+          sandboxFixTransposeBtn.textContent = 'Fix with A.T';
+          sandboxFixTransposeBtn.setAttribute('data-fix-target', 'A');
+          sandboxFixTransposeBtn.classList.remove('hidden');
+        } else {
+          sandboxFixTransposeBtn.classList.add('hidden');
+        }
+      }
+
       renderSandboxAlignmentStrip(analysis);
+      renderSandboxComplexityBar(analysis);
     }
   }
 
