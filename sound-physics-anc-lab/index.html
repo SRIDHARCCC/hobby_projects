@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SoundLab: Sound Physics &amp; ANC Lab | Hobby Projects</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="theme-dark">
+  <div class="app-container">
+
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12h2l2-7 4 14 4-14 4 14 2-7h2"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="title-row">
+            <h1>SoundLab: Sound Physics &amp; ANC Lab</h1>
+            <span class="badge badge-accent">Web Audio DSP</span>
+          </div>
+          <p class="subtitle">Interactive sound physics, speech phonetics, and sample-locked 180° Active Noise Cancellation lab.</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="master-vol-box" title="Master safety limiter gain (defaults to 50%)">
+          <label for="masterVolumeSlider">Master Gain</label>
+          <input type="range" id="masterVolumeSlider" min="0" max="1" step="0.01" value="0.5">
+          <span id="masterVolumeValue" class="mono-val">50%</span>
+        </div>
+        <button id="stopAllAudioBtn" class="btn btn-danger btn-sm" title="Stop all active audio">
+          ■ Stop All
+        </button>
+        <button id="resetAppBtn" class="btn btn-secondary btn-sm">
+          ↺ Reset
+        </button>
+      </div>
+    </header>
+
+    <!-- Safety Limiter Banner -->
+    <div class="safety-banner" role="note">
+      <span class="safety-icon">🎧</span>
+      <span><strong>Headphone Safety Notice:</strong> Master gain defaults to <strong>50%</strong>. Full-scale square waves (<code>-1.0</code> to <code>+1.0</code>) contain rich odd harmonics and can be loud—lower volume before testing full-scale presets.</span>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="nav-tabs" role="tablist">
+      <button class="nav-tab active" data-tab="tab-wave" role="tab" aria-selected="true">
+        <span>1. Wave &amp; Amplitude Lab</span>
+      </button>
+      <button class="nav-tab" data-tab="tab-speech" role="tab" aria-selected="false">
+        <span>2. Speech &amp; Alphabet Waveforms</span>
+      </button>
+      <button class="nav-tab" data-tab="tab-anc" role="tab" aria-selected="false">
+        <span>3. Live ANC Cancellation Lab</span>
+      </button>
+      <button class="nav-tab" data-tab="tab-theory" role="tab" aria-selected="false">
+        <span>4. Sound Physics Guide</span>
+      </button>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="app-main">
+
+      <!-- ================================================================
+           TAB 1: DC OFFSET VS VIBRATION (AMPLITUDE & PITCH LAB)
+           ================================================================ -->
+      <section id="tab-wave" class="tab-pane active">
+        <div class="grid-two-col">
+
+          <!-- Left Column: Controls -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>DC Offset vs. Vibration</h2>
+              <span class="badge badge-accent">No Auto-Normalization</span>
+            </div>
+
+            <!-- DC Offset Generator -->
+            <div class="subcard">
+              <div class="subcard-title">Constant DC Offset Generator</div>
+              <p class="help-text">
+                Static air pressure produces only a click at start/stop and complete silence in between—sound requires <em>changes</em> over time.
+              </p>
+              <div class="chip-row">
+                <button class="chip dc-preset-btn" data-dc="0.75">Play DC +0.75</button>
+                <button class="chip dc-preset-btn" data-dc="-0.75">Play DC -0.75</button>
+                <button class="chip dc-preset-btn" data-dc="0.0">Play DC 0.0</button>
+              </div>
+              <div id="dcStatusText" class="status-note">Click a DC preset to generate a 1.0s flat pressure buffer.</div>
+            </div>
+
+            <!-- Square Wave Synthesizer -->
+            <div class="subcard mt-4">
+              <div class="subcard-title">Interactive Square Wave Synthesizer</div>
+
+              <div class="slider-group">
+                <div class="slider-label-row">
+                  <label for="sqFreqSlider">Frequency (Hz)</label>
+                  <span id="sqFreqVal" class="mono-val">220 Hz</span>
+                </div>
+                <input type="range" id="sqFreqSlider" min="1" max="1000" step="1" value="220">
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-label-row">
+                  <label for="sqLowSlider">Low Amplitude</label>
+                  <span id="sqLowVal" class="mono-val">0.00</span>
+                </div>
+                <input type="range" id="sqLowSlider" min="-1" max="1" step="0.01" value="0.0">
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-label-row">
+                  <label for="sqHighSlider">High Amplitude</label>
+                  <span id="sqHighVal" class="mono-val">+0.50</span>
+                </div>
+                <input type="range" id="sqHighSlider" min="-1" max="1" step="0.01" value="0.5">
+              </div>
+
+              <div class="subcard-subtitle">Asymmetric vs. Symmetric Presets (Compare ΔA)</div>
+              <div class="chip-row">
+                <button class="chip sq-preset-btn active" data-low="0.0" data-high="0.5">[0.0 to +0.5]</button>
+                <button class="chip sq-preset-btn" data-low="-0.5" data-high="0.0">[-0.5 to 0.0]</button>
+                <button class="chip sq-preset-btn" data-low="0.0" data-high="0.05">[+0.05 to 0.0]</button>
+                <button class="chip sq-preset-btn chip-warn" data-low="-1.0" data-high="1.0">[-1.0 to +1.0]</button>
+              </div>
+
+              <div class="controls-row mt-4">
+                <button id="sqPlayBtn" class="btn btn-primary">▶ Play Square Wave</button>
+                <button id="sqStopBtn" class="btn btn-secondary">■ Stop</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Oscilloscope & Metrics -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Zoomed Waveform Oscilloscope</h2>
+              <span class="badge badge-muted">Fixed Y-Axis: [-1.1, +1.1]</span>
+            </div>
+
+            <div class="metrics-strip">
+              <div class="metric-pill">
+                <span class="metric-label">Peak-to-Peak (ΔA)</span>
+                <span id="metricDeltaA" class="metric-val">0.50</span>
+              </div>
+              <div class="metric-pill">
+                <span class="metric-label">DC Offset</span>
+                <span id="metricDcOffset" class="metric-val">+0.25</span>
+              </div>
+              <div class="metric-pill">
+                <span class="metric-label">Samples / Half-Cycle</span>
+                <span id="metricHalfCycle" class="metric-val">109.1</span>
+              </div>
+              <div class="metric-pill">
+                <span class="metric-label">Period</span>
+                <span id="metricPeriod" class="metric-val">4.55 ms</span>
+              </div>
+            </div>
+
+            <div class="canvas-frame mt-4">
+              <canvas id="waveScopeCanvas" width="760" height="320"></canvas>
+            </div>
+
+            <p class="help-text mt-4">
+              <strong>Observation:</strong> Switching between <code>[0.0, +0.5]</code> and <code>[-0.5, 0.0]</code> shifts the waveform vertically across the <code>0.0</code> axis, yet pitch and loudness stay identical because <strong>ΔA = 0.50</strong> is unchanged.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           TAB 2: PHONETICS & SPEECH WAVEFORM EXPLORER
+           ================================================================ -->
+      <section id="tab-speech" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Isolated Consonant Synthesizer (Pure DSP)</h2>
+            <span class="badge badge-accent">No Audio Files Required</span>
+          </div>
+
+          <div class="phoneme-grid">
+            <div class="subcard phoneme-card" data-phoneme="k">
+              <div class="phoneme-head">
+                <span class="phoneme-symbol">/k/</span>
+                <span class="badge badge-warn">Plosive</span>
+              </div>
+              <p class="help-text">Silence gap → exponential decaying high-energy noise burst → silence.</p>
+              <button class="btn btn-primary btn-sm play-phoneme-btn" data-phoneme="k">▶ Play 'k'</button>
+            </div>
+
+            <div class="subcard phoneme-card" data-phoneme="n">
+              <div class="phoneme-head">
+                <span class="phoneme-symbol">/n/</span>
+                <span class="badge badge-success">Nasal</span>
+              </div>
+              <p class="help-text">Smooth low-frequency fundamental sine (150 Hz) + soft overtone (300 Hz).</p>
+              <button class="btn btn-primary btn-sm play-phoneme-btn" data-phoneme="n">▶ Play 'n'</button>
+            </div>
+
+            <div class="subcard phoneme-card" data-phoneme="r">
+              <div class="phoneme-head">
+                <span class="phoneme-symbol">/r/</span>
+                <span class="badge badge-accent">Liquid / Approximant</span>
+              </div>
+              <p class="help-text">Voiced fundamental (150 Hz) + downward-gliding formant (1400 Hz → 1000 Hz).</p>
+              <button class="btn btn-primary btn-sm play-phoneme-btn" data-phoneme="r">▶ Play 'r'</button>
+            </div>
+          </div>
+
+          <div class="canvas-frame mt-4">
+            <div class="canvas-label">Consonant Pressure Waveform <span id="phonemeCanvasLabel" class="mono-val">Select a consonant above</span></div>
+            <canvas id="phonemeCanvas" width="900" height="200"></canvas>
+          </div>
+        </div>
+
+        <div class="panel mt-4">
+          <div class="panel-header">
+            <h2>A-to-Z Alphabet Sequence (Formant DSP + Live Spectrum)</h2>
+            <div class="controls-row">
+              <button id="playAlphabetBtn" class="btn btn-primary btn-sm">▶ Play A–Z Sequence</button>
+              <button id="stopAlphabetBtn" class="btn btn-secondary btn-sm">■ Stop</button>
+            </div>
+          </div>
+
+          <div id="alphabetGrid" class="alphabet-grid"></div>
+
+          <div class="grid-two-col mt-4">
+            <div class="canvas-frame">
+              <div class="canvas-label">Synchronized Speech Waveform</div>
+              <canvas id="alphabetWaveCanvas" width="560" height="190"></canvas>
+            </div>
+            <div class="canvas-frame">
+              <div class="canvas-label">Live Frequency Spectrum (0 – 4 kHz)</div>
+              <canvas id="alphabetSpecCanvas" width="560" height="190"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           TAB 3: LIVE PHASE CANCELLATION & ANC LAB
+           ================================================================ -->
+      <section id="tab-anc" class="tab-pane">
+
+        <!-- Dynamic Status Indicator -->
+        <div id="ancStatusBanner" class="anc-status-banner status-muted">
+          <span class="status-dot"></span>
+          <span id="ancStatusText">SILENCE (Both OFF)</span>
+          <span id="ancRmsReadout" class="mono-val">Combined RMS: 0.0000</span>
+        </div>
+
+        <div class="grid-two-col mt-4">
+          <!-- Source Selector & Sample Alignment -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Audio Source &amp; Sample Alignment</h2>
+              <span class="badge badge-accent">Sample-Locked AudioContext</span>
+            </div>
+
+            <div class="subcard">
+              <label for="ancSourceSelect" class="subcard-title">1. Audio Source Selector</label>
+              <select id="ancSourceSelect" class="select-input">
+                <option value="music">1. Built-in Musical Loop (Solo Brass)</option>
+                <option value="tone">2. Continuous Tone Generator (60s Loop)</option>
+                <option value="alphabet">3. Spoken A-to-Z Vocal Track</option>
+                <option value="upload">4. User-Uploaded (.wav / .mp3)</option>
+              </select>
+
+              <div id="ancToneConfig" class="tone-config hidden mt-4">
+                <div class="controls-row">
+                  <select id="ancToneType" class="select-input select-sm">
+                    <option value="square">Square Wave</option>
+                    <option value="sine">Sine Wave</option>
+                  </select>
+                  <input type="range" id="ancToneFreq" min="50" max="1000" step="1" value="220">
+                  <span id="ancToneFreqVal" class="mono-val">220 Hz</span>
+                </div>
+              </div>
+
+              <div id="ancUploadConfig" class="upload-config hidden mt-4">
+                <input type="file" id="ancFileInput" accept=".wav,.mp3,audio/*" class="file-input">
+                <div id="ancUploadStatus" class="help-text">Choose a local .wav or .mp3 file (decoded 100% client-side).</div>
+              </div>
+            </div>
+
+            <div class="subcard mt-4">
+              <div class="subcard-title">2. Time / Sample Alignment (Comb Filtering Explorer)</div>
+              <div class="slider-label-row">
+                <label for="ancOffsetSlider">Track 2 Sample Offset</label>
+                <span id="ancOffsetReadout" class="mono-val">0 samples (0.00 ms)</span>
+              </div>
+              <input type="range" id="ancOffsetSlider" min="-500" max="500" step="1" value="0">
+
+              <div class="chip-row mt-4">
+                <button class="chip nudge-btn" data-nudge="-10">-10</button>
+                <button class="chip nudge-btn" data-nudge="-1">-1 sample</button>
+                <button id="snapZeroBtn" class="chip chip-success">Snap to 0 (Exact Silence)</button>
+                <button class="chip nudge-btn" data-nudge="1">+1 sample</button>
+                <button class="chip nudge-btn" data-nudge="10">+10</button>
+              </div>
+              <p class="help-text mt-4">
+                Both tracks route through a <code>50 ms</code> baseline <code>DelayNode</code> so Track 2 can shift cleanly backward and forward without clicks.
+              </p>
+            </div>
+          </div>
+
+          <!-- Dual Sample-Locked Track Controls -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Dual Sample-Locked Tracks</h2>
+              <span class="badge badge-success">Shared Clock</span>
+            </div>
+
+            <div class="track-card track-1">
+              <div class="track-header">
+                <div>
+                  <span class="track-badge track-badge-blue">Track 1 — Original Signal</span>
+                  <span class="mono-val">Gain: +1.0</span>
+                </div>
+                <button id="toggleTrack1Btn" class="btn btn-secondary btn-sm">▶ Enable Track 1</button>
+              </div>
+              <canvas id="ancTrack1Canvas" width="580" height="105"></canvas>
+            </div>
+
+            <div class="track-card track-2 mt-4">
+              <div class="track-header">
+                <div>
+                  <span class="track-badge track-badge-orange">Track 2 — Anti-Sound (180° Inverted)</span>
+                  <span class="mono-val">Gain: -1.0</span>
+                </div>
+                <button id="toggleTrack2Btn" class="btn btn-secondary btn-sm">▶ Enable Track 2</button>
+              </div>
+              <canvas id="ancTrack2Canvas" width="580" height="105"></canvas>
+            </div>
+
+            <div class="track-card track-sum mt-4">
+              <div class="track-header">
+                <div>
+                  <span class="track-badge track-badge-green">Combined Output Sum (Track 1 + Track 2)</span>
+                  <span id="ancSumPeakVal" class="mono-val">Peak: 0.000</span>
+                </div>
+              </div>
+              <canvas id="ancSumCanvas" width="580" height="120"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           TAB 4: SOUND PHYSICS & DSP GUIDE
+           ================================================================ -->
+      <section id="tab-theory" class="tab-pane">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Sound Physics &amp; Destructive Interference</h2>
+          </div>
+          <div class="theory-grid">
+            <div class="subcard">
+              <h3>1. Why DC Offset Is Silent</h3>
+              <p class="help-text">
+                Human eardrums detect <strong>pressure variations</strong> over time ($\Delta P / \Delta t$). A constant digital value like <code>+0.75</code> pushes the speaker cone outward and holds it still—producing only an initial click, silence, and a release click.
+              </p>
+            </div>
+            <div class="subcard">
+              <h3>2. Peak-to-Peak Swing (ΔA)</h3>
+              <p class="help-text">
+                A square wave oscillating between <code>0.0</code> and <code>+0.5</code> has the exact same $\Delta A = 0.5$ as one oscillating between <code>-0.5</code> and <code>0.0</code>. Your ears perceive identical pitch and loudness despite the different DC bias.
+              </p>
+            </div>
+            <div class="subcard">
+              <h3>3. Speech Phonetics as Waves</h3>
+              <p class="help-text">
+                Consonants like plosive <code>/k/</code> rely on brief turbulent bursts, nasals like <code>/n/</code> resonate smoothly at low harmonics, and approximants like <code>/r/</code> bend vocal tract formants downward.
+              </p>
+            </div>
+            <div class="subcard">
+              <h3>4. Active Noise Cancellation &amp; Comb Filtering</h3>
+              <p class="help-text">
+                Adding a 180°-inverted signal ($-x[n]$) at $0$ sample delay yields $x[n] + (-x[n]) = 0$. Shifting by even a few samples creates phase misalignment where high frequencies cancel first and lows reinforce—known as <strong>comb filtering</strong>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <div><strong>SoundLab: Sound Physics &amp; ANC Lab</strong> &bull; Part of Hobby Projects Collection</div>
+      <div>100% Client-Side Web Audio API &bull; Zero External Dependencies</div>
+    </footer>
+
+  </div>
+
+  <script src="audio-engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

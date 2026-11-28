@@ -17,6 +17,7 @@ Each project is designed to be completely modular and housed in its own independ
 | [**`softmax-sampling-visualizer/`**](./softmax-sampling-visualizer/) | **SoftmaxLab: Softmax & LLM Sampling Visualizer** | HTML5, CSS3, JavaScript, Python/Docker | Interactive visual explorer for Softmax, Temperature scaling, Top-K, and Top-P (nucleus) sampling with live probability distributions and token generation simulation. |
 | [**`network-protocol-visualizer/`**](./network-protocol-visualizer/) | **NetLab: Network Architecture & Protocol Visualizer** | HTML5, CSS3, JavaScript, Python/Docker | Interactive client-server network visualizer exploring hop-by-hop packet flow, HTTP/TLS inspection, RTT latency, status codes, and reverse tunnels. |
 | [**`confusion-matrix-visualizer/`**](./confusion-matrix-visualizer/) | **MetricLab: Confusion Matrix, Precision, Recall & F1 Visualizer** | HTML5, CSS3, JavaScript, Python/Docker | Interactive visual explorer for True/False Positives/Negatives, Precision, Recall, and F1-Score |
+| [**`sound-physics-anc-lab/`**](./sound-physics-anc-lab/) | **SoundLab: Sound Physics & ANC Lab** | HTML5, CSS3, Web Audio API, JavaScript, Python/Docker | Interactive sound physics & Active Noise Cancellation (ANC) lab exploring DC offset, square waves, speech phonetics, and real-time 180-degree phase cancellation. |
 
 ---
 
@@ -100,7 +101,18 @@ hobby_projects/
 │   ├── nginx.conf
 │   └── README.md
 │
-├── [future-app-name]/        # App 8 (Add new apps in separate folders)
+├── sound-physics-anc-lab/     # App 8: SoundLab: Sound Physics & ANC Lab
+│   ├── index.html
+│   ├── style.css
+│   ├── audio-engine.js
+│   ├── app.js
+│   ├── server.py
+│   ├── test_app.js
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   └── README.md
+│
+├── [future-app-name]/        # App 9 (Add new apps in separate folders)
 └── ...
 ```
 
